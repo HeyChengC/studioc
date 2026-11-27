@@ -1,0 +1,10 @@
+# 本机产物，不进仓库
+studio/env.json
+studio/recipes/*.json
+**/.lock
+**/*.tmp
+_test/
+tools/out/
+tools/ledger.csv
+__pycache__/
+*.pyc
