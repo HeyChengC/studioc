@@ -6,7 +6,8 @@
   Windows：%LOCALAPPDATA%/studio/browser/<账号>
   macOS：~/Library/Application Support/studio/browser/<账号>
   Linux：~/.local/share/studio/browser/<账号>
-浏览器路径可以用环境变量 STUDIO_BROWSER 指定。调试端口用 0（系统随机分配，只在本机），端口号由浏览器写进目录里的 DevToolsActivePort。
+浏览器路径可以用环境变量 STUDIO_BROWSER 指定。
+专用窗口默认不走代理（国内平台直连，走海外出口登录容易触发风控）；确实要走系统代理，设 STUDIO_BROWSER_PROXY=system。调试端口用 0（系统随机分配，只在本机），端口号由浏览器写进目录里的 DevToolsActivePort。
 """
 import os, shutil, subprocess, sys, time, urllib.request
 
@@ -67,8 +68,10 @@ def ensure(account='default', url='about:blank'):
         kw['creationflags'] = 0x00000008 | 0x00000200   # 和这个脚本脱钩：脚本结束，窗口留着
     else:
         kw['start_new_session'] = True
-    subprocess.Popen([find_browser(), '--user-data-dir=' + d, '--remote-debugging-port=0', '--no-first-run',
-                      '--no-default-browser-check', url], **kw)
+    args = [find_browser(), '--user-data-dir=' + d, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check']
+    if os.environ.get('STUDIO_BROWSER_PROXY', 'none') != 'system':
+        args.append('--no-proxy-server')
+    subprocess.Popen(args + [url], **kw)
     for _ in range(60):
         time.sleep(0.5)
         port = _port(d)

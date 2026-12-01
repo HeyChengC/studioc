@@ -4,6 +4,7 @@
 - 03 配音：`temp-voice`（edge-tts 临时配音，逐字时间直接取，念法和写法自动对齐）、`host-polish`（真人口播精修：缩停顿、逐字对齐，口头语和重复只给建议、确认后才剪）
 - 04 素材：主 skill `cn-sourcing`（国内直连来源表，新闻、B站、公告三个搜索入口，PDF 渲页，授权判断）；外接 `footage`（实拍视频截段、联系表、切点、抽帧）、`news-snap`（新闻原文截图、关键句的框）。下载的东西都自动登记进 sources.json
 - 08 待发布：`publish-fill`，抖音自动填到发布前（专用浏览器窗口，用户自己扫码登录），小红书、B站、视频号手动交接；不点发布、不存草稿
+- publish-fill 的专用窗口默认不走代理（`--no-proxy-server`），要走系统代理设 `STUDIO_BROWSER_PROXY=system`
 - spec：08 的 status 加 `ready`（手动交接）；07 可以写 `x_ai_declare` 给 08 用
 - 总规矩加第 9 条：配音只用本人或拿到授权的声音，用了 AI 配音按平台要求声明
 

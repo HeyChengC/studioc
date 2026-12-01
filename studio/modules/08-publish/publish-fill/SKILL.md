@@ -57,6 +57,7 @@ python <本 skill>/scripts/fill.py <项目> [--platforms douyin,xiaohongshu] [--
 - **不用反检测手段。** 不改浏览器指纹，不模拟鼠标轨迹，窗口一直开着给用户看。
 - **登录状态只存在本机。** 在专用目录里：Windows 是 `%LOCALAPPDATA%\studio\browser\<账号>`，macOS 是 `~/Library/Application Support/studio/browser/<账号>`，也可以用环境变量 `STUDIO_BROWSER_DIR` 改。不进项目文件夹，也不进仓库。skill 不读、不导出 cookie。要退出登录，就删掉这个目录，删之前先问用户。
 - **截图会拍到账号昵称和头像。** 项目要拷给别人时，提醒一句。
+- **不走代理。** 专用窗口默认直连（国内平台不需要代理，走海外出口登录容易触发风控）。确实要走系统代理的，设环境变量 `STUDIO_BROWSER_PROXY=system`。
 - **调试端口。** 专用窗口开着时，本机的程序都能连上它的调试端口。发布完提醒用户关掉这个窗口。
 
 ## 依赖
