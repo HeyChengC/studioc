@@ -2,6 +2,8 @@
 
 核实日期：2026-12-01。来源有两类：开源项目的代码和 README（social-auto-upload、MultiPost、xiaohongshu-mcp、MatrixMedia 的声明文案表），以及各平台开放平台的文档。平台改版很快，填不上的项会进 `x_todo`，用户自己补。
 
+抖音 2026-12-01 用真账号实测过：扫码登录、上传、标题、简介（带署名）、话题、竖封面 3:4 和横封面 4:3、自主声明"内容由AI生成"都能自动填上并回读核对，一条 12 秒的竖屏片约 20 秒填完。竖封面传 9:16 的图，抖音会自己裁成 3:4。页面右侧有抖音自己的"发文助手"（快速检测、封面检测），填完后用户可以看一眼它的结论。底部的"暂存离开"会存草稿，脚本不点。
+
 ## 抖音（自动填）
 
 - 发布页：`https://creator.douyin.com/creator-micro/content/upload`。视频传上去后会跳到 `content/publish` 或 `content/post/video`。

@@ -147,9 +147,12 @@ def login(plat, account, seconds):
     import douyin
     with sync_playwright() as pw:
         ctx, d = connect(pw, account)
-        page = ctx.new_page()
-        page.goto(douyin.UPLOAD, wait_until='domcontentloaded', timeout=90000)
-        page.wait_for_timeout(2500)
+        page = next((p for p in ctx.pages if 'douyin.com' in p.url), None)   # 已经开着的就接着用，不换新二维码
+        if page is None:
+            page = ctx.new_page()
+            page.goto(douyin.UPLOAD, wait_until='domcontentloaded', timeout=90000)
+            page.wait_for_timeout(2500)
+        page.bring_to_front()
         ok = douyin.wait_login(page, seconds, print)
     print('抖音已登录（登录状态在 %s）' % d if ok else '还没登录：在窗口里扫码，登好了再跑一次')
     return 0 if ok else 3
@@ -191,7 +194,7 @@ def main():
     os.makedirs(os.path.join(proj, '08-publish', 'work'), exist_ok=True)
     code = 0
     for p in plats:
-        job, info = jobs[p], PLAT[p]
+        job, info = dict(jobs[p], ai=ai), PLAT[p]
         if not info['auto']:
             st, todo, md = handoff(proj, p, job, ai, why, a.no_open)
             write(proj, p, job, st, todo, ai, why, page=info['page'], md=md)

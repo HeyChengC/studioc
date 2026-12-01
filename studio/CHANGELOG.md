@@ -5,6 +5,8 @@
 - 04 素材：外接 `bgm`（配乐：按稿子定情绪、BPM、长度和起落；从 Mixkit、incompetech 找曲子；登记授权，CC BY 的署名写进 `x_credit`；截到片长、淡入淡出、量响度）
 - 08 publish-fill：sources.json 里要署名的素材（`x_credit`），署名自动加到简介末尾；标了 `x_unused` 的不加
 - 07 publish-check：S2 配乐授权带 NC、ND、SA、仅供学习的按 block；新增 S3 要署名的素材；scan.py 给这两条出线索
+- 08 publish-fill 用真账号实测抖音：修了 AI 声明没传进去的错；再次登录时接着用已经开着的页面，不换新二维码
+- 03 api-voice 用真接口实测豆包（本人音色、seed-icl-2.0）：逐字时间正常返回
 
 ## 0.5.0（2026-12-01）
 - 03 配音：`temp-voice`（edge-tts 临时配音，逐字时间直接取，念法和写法自动对齐）、`host-polish`（真人口播精修：缩停顿、逐字对齐，口头语和重复只给建议、确认后才剪）
