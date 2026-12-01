@@ -4,6 +4,9 @@
   {"name": "spoken-script", "module": "02-script", "role": "main", "kind": null,
    "path": "modules/02-script/spoken-script", "adapter": null, "needs": [],
    "version": "1.0.0", "checked": "2026-12-01", "note": "写稿：账号风格档案、写稿、整理用户给的稿子、按意见改稿"},
+  {"name": "temp-voice", "module": "03-voice", "role": "main", "kind": null,
+   "path": "modules/03-voice/temp-voice", "adapter": null, "needs": ["py:edge_tts=edge-tts"],
+   "version": "1.0.0", "checked": "2026-12-01", "note": "临时配音：edge-tts 通用音色，给画面排时间用，交片前换正式配音"},
   {"name": "publish-check", "module": "07-compliance", "role": "main", "kind": null,
    "path": "modules/07-compliance/publish-check", "adapter": null, "needs": ["ffmpeg", "ffprobe"],
    "version": "1.0.0", "checked": "2026-12-01", "note": "发布前自查：稿子阶段、发布前各查一次"}
