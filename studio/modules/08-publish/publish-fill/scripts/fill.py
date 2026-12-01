@@ -4,27 +4,45 @@
   python fill.py <项目> [--platforms douyin,xiaohongshu] [--account default] [--ai auto|yes|no] [--wait-login 180] [--no-open]
   python fill.py --login douyin [--account default] [--wait-login 300]      # 第一次用：打开专用窗口让用户扫码登录
 
-- 抖音：自动填。用专用浏览器窗口，用户自己扫码登录。
-- 小红书、B站、视频号：手动交接。打开发布页，文案写进 08-publish/work/<平台>_文案.md，再打开素材所在的文件夹，由用户自己填。
+- 抖音、B站、视频号、X：自动填（scripts/ 里有这个平台的模块才自动，没有就手动交接）。用专用浏览器窗口，用户自己扫码登录。
+  X 要代理，用单独的目录（<账号>-x），默认走系统代理，可以用 STUDIO_X_PROXY 指定代理地址。
+- 小红书：手动交接。打开发布页，文案写进 08-publish/work/<平台>_文案.md，再打开素材所在的文件夹，由用户自己填。
+- X 文字当先：正文写在 06-cover/meta.json 的 per_platform.x.text，视频附在帖子里。
 不点发布，不存草稿，不定时。遇到验证码、短信、实名验证就停，交给用户。
 退出码：0 全部填好或交接好；3 要用户登录或验证；1 有错误。
 """
-import argparse, datetime, json, os, subprocess, sys, webbrowser
+import argparse, datetime, importlib, json, os, re, subprocess, sys, webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 PLAT = {
-    'douyin': {'name': '抖音', 'title_max': 30, 'ai': '自主声明 → 内容由AI生成', 'auto': True,
+    'douyin': {'name': '抖音', 'title_max': 30, 'ai': '自主声明 → 内容由AI生成', 'mod': 'douyin',
                'page': 'https://creator.douyin.com/creator-micro/content/upload'},
-    'xiaohongshu': {'name': '小红书', 'title_max': 20, 'ai': '添加内容类型声明 → 笔记含AI合成内容', 'auto': False,
+    'xiaohongshu': {'name': '小红书', 'title_max': 20, 'ai': '添加内容类型声明 → 笔记含AI合成内容', 'mod': None,
                     'page': 'https://creator.xiaohongshu.com/publish/publish'},
-    'bilibili': {'name': 'B站', 'title_max': 80, 'ai': '创作声明 → 含AI生成内容', 'auto': False,
+    'bilibili': {'name': 'B站', 'title_max': 80, 'ai': '创作声明 → 含AI生成内容', 'mod': 'bilibili',
                  'page': 'https://member.bilibili.com/platform/upload/video/frame'},
-    'channels': {'name': '视频号', 'title_max': 16, 'ai': '声明 → 含AI生成内容（短标题最多 16 字）', 'auto': False,
-                 'page': 'https://channels.weixin.qq.com/platform'},
+    'channels': {'name': '视频号', 'title_max': 16, 'ai': '声明 → 含AI生成内容（短标题最多 16 字）', 'mod': 'channels',
+                 'page': 'https://channels.weixin.qq.com/platform/post/create'},
+    'x': {'name': 'X', 'title_max': None, 'ai': None, 'mod': 'x', 'profile': '-x', 'proxy': 'STUDIO_X_PROXY',
+          'page': 'https://x.com/compose/post'},
 }
-ALIAS = {'dy': 'douyin', 'xhs': 'xiaohongshu', 'bili': 'bilibili', 'wechat_channels': 'channels', 'shipinhao': 'channels'}
+ALIAS = {'dy': 'douyin', 'xhs': 'xiaohongshu', 'bili': 'bilibili', 'wechat_channels': 'channels', 'shipinhao': 'channels',
+         'twitter': 'x'}
+X_MAX, X_LONG_MAX, X_VIDEO_MAX = 280, 25000, 140
+
+
+def auto(plat):
+    """这个平台有自动填的模块就自动填，没有就手动交接"""
+    m = PLAT[plat].get('mod')
+    return bool(m) and os.path.exists(os.path.join(HERE, m + '.py'))
+
+
+def x_len(s):
+    """X 的计数：网址算 23；常用拉丁字母和标点算 1，中日韩文字和表情算 2（twitter-text 第 3 版的规则）"""
+    s = re.sub(r'https?://\S+', 'x' * 23, s)
+    return sum(1 if (c <= 4351 or 8192 <= c <= 8205 or 8208 <= c <= 8223 or 8242 <= c <= 8247) else 2 for c in map(ord, s))
 
 
 def rj(p):
@@ -76,12 +94,22 @@ def job_for(proj, plat, pj):
     title = titles[ti] if isinstance(ti, int) and ti < len(titles) else (ti if isinstance(ti, str) else (titles[0] if titles else ''))
     pp = (meta.get('per_platform') or {}).get(plat) or {}
     title, desc, tags = pp.get('title') or title, pp.get('desc') or meta.get('desc') or '', pp.get('tags') or meta.get('tags') or []
+    credits = [c.strip() for c in dict.fromkeys(x.get('x_credit') for x in (rj(os.path.join(proj, '04-assets', 'sources.json')) or {}).get('items', [])
+                                                 if isinstance(x, dict) and not x.get('x_unused')) if c]
+    if plat == 'x':                      # 文字当先：正文就是帖子，不另拼标题和话题
+        desc = (pp.get('text') or '').strip()
+        if not desc:
+            sys.exit('X 文字当先：先写推文正文，放进 06-cover/meta.json 的 per_platform.x.text（写法见 references/x-text.md），'
+                     '给用户确认过再跑')
+        title, tags = desc.splitlines()[0][:40], []
+        credits = [c for c in credits if c not in desc]
+    else:
+        for c in credits:
+            if c not in desc:                # 要署名的素材（CC BY 配乐等），署名加到简介末尾
+                desc = (desc.rstrip() + '\n\n' if desc.strip() else '') + c
+        credits = []
     if not title:
         sys.exit('06-cover/meta.json 里没有标题')
-    for c in dict.fromkeys(x.get('x_credit') for x in (rj(os.path.join(proj, '04-assets', 'sources.json')) or {}).get('items', [])
-                           if not x.get('x_unused')):
-        if c and c.strip() not in desc:       # 要署名的素材（CC BY 配乐等），署名加到简介末尾
-            desc = (desc.rstrip() + '\n\n' if desc.strip() else '') + c.strip()
     covers = [c for c in [chosen.get('cover')] + (meta.get('covers') or []) if c]
     port = next((c for c in covers if '9x16' in c), None)
     land = next((c for c in covers if '9x16' not in c), None)
@@ -89,8 +117,11 @@ def job_for(proj, plat, pj):
     port, land = ab(port), ab(land)
     if vertical and not port:          # 竖屏片只有一张封面：当竖封面用
         port, land = land, None
-    return {'video': os.path.normpath(video), 'title': title.strip(), 'desc': desc.strip(), 'tags': [str(t).lstrip('#') for t in tags],
-            'cover_portrait': port, 'cover_landscape': land}
+    job = {'video': os.path.normpath(video), 'title': title.strip(), 'desc': desc.strip(), 'tags': [str(t).lstrip('#') for t in tags],
+           'cover_portrait': port, 'cover_landscape': land, 'credits': credits}
+    for k, v in pp.items():               # per_platform 里的其他键（B站的分区、X 的 long 等）原样交给平台模块
+        job.setdefault(k, v)
+    return job
 
 
 def open_path(p):
@@ -106,17 +137,24 @@ def handoff(proj, plat, job, ai, why, no_open):
     info, work = PLAT[plat], os.path.join(proj, '08-publish', 'work')
     os.makedirs(work, exist_ok=True)
     md = os.path.join(work, '%s_文案.md' % plat)
-    lines = ['# %s 发布：自己填，填完自己点发布' % info['name'], '',
-             '发布页：%s' % info['page'], '', '## 标题', job['title'], '', '## 简介', job['desc'] or '（无）', '',
-             '## 话题', ' '.join('#' + t for t in job['tags']) or '（无）', '',
-             '## 文件', '- 视频：%s' % job['video']] + \
-            ['- 竖封面：%s' % job['cover_portrait']] * bool(job['cover_portrait']) + ['- 横封面：%s' % job['cover_landscape']] * bool(job['cover_landscape']) + \
-            ['', '## 声明', ('要勾：%s（%s）' % (info['ai'], why)) if ai else '不用勾 AI 声明（%s）' % why]
+    body = (['## 正文（文字当先，视频附在帖子里）', job['desc']] if plat == 'x' else
+            ['## 标题', job['title'], '', '## 简介', job['desc'] or '（无）', '', '## 话题', ' '.join('#' + t for t in job['tags']) or '（无）'])
+    files = ['- 视频：%s' % job['video']]
+    if plat != 'x':                       # X 的视频不能自己选封面
+        files += ['- 竖封面：%s' % job['cover_portrait']] * bool(job['cover_portrait']) + ['- 横封面：%s' % job['cover_landscape']] * bool(job['cover_landscape'])
+    if info['ai'] is None:
+        decl = '%s 的发布页没有 AI 声明选项。用了 AI 配音或 AI 画面、想说明的，写进正文。' % info['name']
+    else:
+        decl = ('要勾：%s（%s）' % (info['ai'], why)) if ai else '不用勾 AI 声明（%s）' % why
+    credit = ['', '## 署名（正文放不下，发出后在帖子下面回复一条）'] + job['credits'] if job.get('credits') else []
+    lines = ['# %s 发布：自己填，填完自己点发布' % info['name'], '', '发布页：%s' % info['page'], ''] + body + \
+            ['', '## 文件'] + files + ['', '## 声明', decl] + credit
     open(md, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
     if not no_open:
         webbrowser.open(info['page'])
         open_path(os.path.dirname(job['video']))
-    todo = ['打开发布页自己填，文案在 %s' % rel(proj, md)] + (['勾上 AI 声明：%s' % info['ai']] if ai else [])
+    todo = ['打开发布页自己填，文案在 %s' % rel(proj, md)] + (['勾上 AI 声明：%s' % info['ai']] if ai and info['ai'] else []) + \
+           ['发出后在帖子下面回复署名（文案里有）'] * bool(job.get('credits'))
     return 'ready', todo, md
 
 
@@ -128,9 +166,11 @@ def write(proj, plat, job, status, todo, ai, why, page=None, shot=None, md=None)
     json.dump(out, open(os.path.join(proj, '08-publish', '%s.json' % plat), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 
-def connect(pw, account):
+def connect(pw, account, plat):
     import browser
-    port, d, new = browser.ensure(account)
+    info = PLAT[plat]
+    proxy = (os.environ.get(info['proxy']) or 'system') if info.get('proxy') else None
+    port, d, new = browser.ensure(account + info.get('profile', ''), proxy=proxy)
     url = 'http://127.0.0.1:%d' % port
     try:
         b = pw.chromium.connect_over_cdp(url, is_local=True)   # 浏览器在本机：传视频直接给文件路径，不经内存转一遍
@@ -141,20 +181,22 @@ def connect(pw, account):
 
 
 def login(plat, account, seconds):
-    if plat != 'douyin':
+    if plat not in PLAT:
+        sys.exit('不认识的平台：%s（可用：%s）' % (plat, '、'.join(PLAT)))
+    if not auto(plat):
         sys.exit('%s 用手动交接，不用在专用窗口登录' % PLAT[plat]['name'])
     from playwright.sync_api import sync_playwright
-    import douyin
+    mod = importlib.import_module(PLAT[plat]['mod'])
     with sync_playwright() as pw:
-        ctx, d = connect(pw, account)
-        page = next((p for p in ctx.pages if 'douyin.com' in p.url), None)   # 已经开着的就接着用，不换新二维码
+        ctx, d = connect(pw, account, plat)
+        page = next((p for p in ctx.pages if mod.HOST in p.url), None)   # 已经开着的就接着用，不换新二维码
         if page is None:
             page = ctx.new_page()
-            page.goto(douyin.UPLOAD, wait_until='domcontentloaded', timeout=90000)
+            page.goto(mod.UPLOAD, wait_until='domcontentloaded', timeout=90000)
             page.wait_for_timeout(2500)
         page.bring_to_front()
-        ok = douyin.wait_login(page, seconds, print)
-    print('抖音已登录（登录状态在 %s）' % d if ok else '还没登录：在窗口里扫码，登好了再跑一次')
+        ok = mod.wait_login(page, seconds, print)
+    print('%s已登录（登录状态在 %s）' % (PLAT[plat]['name'], d) if ok else '还没登录：在窗口里登录，登好了再跑一次')
     return 0 if ok else 3
 
 
@@ -188,27 +230,37 @@ def main():
     ai, why = ai_needed(proj, iss, a.ai)
     jobs = {p: job_for(proj, p, pj) for p in plats}
     long_ = ['%s 的标题 %d 字，超过上限 %d 字' % (PLAT[p]['name'], len(j['title']), PLAT[p]['title_max'])
-             for p, j in jobs.items() if len(j['title']) > PLAT[p]['title_max']]
+             for p, j in jobs.items() if PLAT[p]['title_max'] and len(j['title']) > PLAT[p]['title_max']]
+    if 'x' in jobs:
+        j = jobs['x']
+        n, cap = x_len(j['desc']), X_LONG_MAX if j.get('long') else X_MAX
+        if n > cap:
+            long_.append('X 的正文按 X 的算法 %d 字，超过 %d（中文一个字算 2；是 Premium 就在 per_platform.x 写 "long": true）' % (n, cap))
+        dur = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', j['video']],
+                                   capture_output=True, text=True).stdout.strip() or 0)
+        if dur > X_VIDEO_MAX and not j.get('long'):
+            long_.append('X 普通账号的视频最长 %d 秒，这条 %.0f 秒（是 Premium 就写 "long": true）' % (X_VIDEO_MAX, dur))
     if long_:
-        sys.exit('；'.join(long_) + '。退回 06 在 per_platform 里写短一点的标题，这里不自己截断')
+        sys.exit('；'.join(long_) + '。退回 06 在 per_platform 里改，这里不自己截断')
     os.makedirs(os.path.join(proj, '08-publish', 'work'), exist_ok=True)
     code = 0
     for p in plats:
         job, info = dict(jobs[p], ai=ai), PLAT[p]
-        if not info['auto']:
+        if not auto(p):
             st, todo, md = handoff(proj, p, job, ai, why, a.no_open)
             write(proj, p, job, st, todo, ai, why, page=info['page'], md=md)
             print('%s：手动交接，文案在 08-publish/work/%s_文案.md' % (info['name'], p))
             continue
         from playwright.sync_api import sync_playwright
-        import douyin
+        mod = importlib.import_module(info['mod'])
         with sync_playwright() as pw:
-            ctx, _ = connect(pw, a.account)
+            ctx, _ = connect(pw, a.account, p)
             page = ctx.new_page()
             try:
-                st, todo = douyin.fill(page, job, a.wait_login, lambda m: print('%s：%s' % (info['name'], m)))
+                st, todo = mod.fill(page, job, a.wait_login, lambda m: print('%s：%s' % (info['name'], m)))
             except Exception as e:
                 st, todo = 'error', ['自动填到一半出错（%s）：页面留着，剩下的自己填' % str(e).splitlines()[0][:80]]
+            todo += ['素材要署名，正文里放不下：发出后在帖子下面回复一条：%s' % c.replace('\n', ' ') for c in job.get('credits') or []]
             shot = os.path.join(proj, '08-publish', 'work', '%s.png' % p) if st in ('filled', 'error') else None
             try:
                 if shot:

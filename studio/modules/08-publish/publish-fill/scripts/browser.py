@@ -7,7 +7,7 @@
   macOS：~/Library/Application Support/studio/browser/<账号>
   Linux：~/.local/share/studio/browser/<账号>
 浏览器路径可以用环境变量 STUDIO_BROWSER 指定。
-专用窗口默认不走代理（国内平台直连，走海外出口登录容易触发风控）；确实要走系统代理，设 STUDIO_BROWSER_PROXY=system。调试端口用 0（系统随机分配，只在本机），端口号由浏览器写进目录里的 DevToolsActivePort。
+专用窗口默认不走代理（国内平台直连，走海外出口登录容易触发风控）；确实要走系统代理，设 STUDIO_BROWSER_PROXY=system，也可以写成代理地址（http://127.0.0.1:端口）。X 这类要代理的平台用单独的目录（<账号>-x），默认走系统代理。调试端口用 0（系统随机分配，只在本机），端口号由浏览器写进目录里的 DevToolsActivePort。
 """
 import os, shutil, subprocess, sys, time, urllib.request
 
@@ -53,8 +53,9 @@ def _port(d):
         return None
 
 
-def ensure(account='default', url='about:blank'):
-    """返回 (调试端口, 用户目录, 是不是新开的)。专用窗口已经开着就接着用，没开就启动一个。"""
+def ensure(account='default', url='about:blank', proxy=None):
+    """返回 (调试端口, 用户目录, 是不是新开的)。专用窗口已经开着就接着用，没开就启动一个。
+    proxy：none 直连，system 走系统代理，或者代理地址；不写就读 STUDIO_BROWSER_PROXY，默认 none。"""
     d = profile_dir(account)
     port = _port(d)
     if port:
@@ -69,8 +70,11 @@ def ensure(account='default', url='about:blank'):
     else:
         kw['start_new_session'] = True
     args = [find_browser(), '--user-data-dir=' + d, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check']
-    if os.environ.get('STUDIO_BROWSER_PROXY', 'none') != 'system':
+    proxy = proxy or os.environ.get('STUDIO_BROWSER_PROXY') or 'none'
+    if proxy == 'none':
         args.append('--no-proxy-server')
+    elif proxy != 'system':
+        args.append('--proxy-server=' + proxy)
     subprocess.Popen(args + [url], **kw)
     for _ in range(60):
         time.sleep(0.5)

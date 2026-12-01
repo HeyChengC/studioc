@@ -5,6 +5,7 @@
 """
 import re, time
 
+HOST = 'douyin.com'
 UPLOAD = 'https://creator.douyin.com/creator-micro/content/upload'
 AI_TEXT = '内容由AI生成'
 

@@ -64,7 +64,7 @@ def texts(proj, stage):
         yield 'tag', 'tags', None, ' '.join(map(str, m.get('tags')))
     for plat, o in (m.get('per_platform') or {}).items():
         if isinstance(o, dict):
-            for k in ('title', 'desc'):
+            for k in ('title', 'desc', 'text'):      # text 是 X 的帖子正文
                 if o.get(k):
                     yield ('title' if k == 'title' else 'desc'), '%s.%s' % (plat, k), None, o[k]
             if o.get('tags'):
