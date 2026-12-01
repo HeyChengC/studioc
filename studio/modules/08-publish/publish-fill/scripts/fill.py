@@ -127,7 +127,11 @@ def write(proj, plat, job, status, todo, ai, why, page=None, shot=None, md=None)
 def connect(pw, account):
     import browser
     port, d, new = browser.ensure(account)
-    b = pw.chromium.connect_over_cdp('http://127.0.0.1:%d' % port)
+    url = 'http://127.0.0.1:%d' % port
+    try:
+        b = pw.chromium.connect_over_cdp(url, is_local=True)   # 浏览器在本机：传视频直接给文件路径，不经内存转一遍
+    except TypeError:
+        b = pw.chromium.connect_over_cdp(url)                  # Playwright 1.58 以前没有 is_local
     ctx = b.contexts[0] if b.contexts else b.new_context()
     return ctx, d
 

@@ -63,4 +63,6 @@ python <本 skill>/scripts/fill.py <项目> [--platforms douyin,xiaohongshu] [--
 
 Python 版 Playwright（`pip install playwright`）。用本机的 Chrome 或 Edge，不用另外下载 Chromium。
 
+脚本是从调试端口连上专用窗口的。Playwright 文档说这种连法不如它自己启动的浏览器稳，第一次在新机器上用，要看一眼大视频能不能传完、封面能不能设上。
+
 平台页面一改版，选择器就会失效：失效的项会进 `x_todo`，留给用户自己填。各平台的字段、上限、声明位置和已知的坑，见 `references/platforms.md`。
