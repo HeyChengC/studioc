@@ -78,9 +78,9 @@ def doubao(text, cfg, lid):
                 continue
             j = json.loads(line)
             code = j.get('code')
-            if code == 20000000:                     # 合成结束
+            if code == 20000000:                     # 合成结束；字幕可能比结束包晚到，接着读到流结束
                 used = (j.get('usage') or {}).get('text_words')
-                break
+                continue
             if code not in (0, None):
                 msg = '%s %s' % (code, j.get('message'))
                 if code == 45000000:
