@@ -23,12 +23,12 @@
 ├── log.jsonl
 ├── 00-input/   ref/  script/  audio/  host/  other/
 ├── 01-topic/   topic.md
-├── 02-script/  script.json
+├── 02-script/  script.json  [facts.md]
 ├── 03-voice/   voice.wav  words.json  [host.mp4]
 ├── 04-assets/  <素材文件>  sources.json
 ├── 05-edit/    shots.md  film.mp4  [film_9x16.mp4 …]  review.json  work/
 ├── 06-cover/   cover_*.png  meta.json
-├── 07-compliance/ issues.json
+├── 07-compliance/ issues.json  report.md  work/
 └── 08-publish/ <平台>.json
 ```
 
@@ -92,6 +92,18 @@
 - `text` 是字幕写法；`say` 是念法，给配音用，和 text 一样就不写。
 - 一行一句，`id` 从 `l01` 起，后面所有模块用它对位。
 - 和现有 `script.json`（`lines[].id/text`）同构。
+
+## 02-script/facts.md（可选：事实和出处）
+
+```markdown
+| 说法 | 出处链接 | 日期 | 状态 |
+|---|---|---|---|
+| 10 月金价跌了约 7% | https://… | 2026-10-31 | 已核 |
+
+预计时长：约 32 秒（每秒 4.5 字）
+```
+- 稿子里每个数字、引用、事件都列一行；查不到原始出处的写"待核"。
+- 给用户确认稿子时，待核的一起说；07 稿子阶段拿它查不实信息。
 
 ## 03-voice/words.json（定死的交接）
 
@@ -179,9 +191,13 @@
 }
 ```
 - `stage`：`script`（稿子写完先查）/ `final`（发布前整体查）。
-- `where`：`script` / `subtitle` / `frame`（画面里的字）/ `cover` / `title` / `tag` / `audio`。
+- `where`：`script` / `subtitle` / `frame`（画面里的字）/ `cover` / `title` / `tag` / `audio` / `desc`（发布文案）/ `asset`（素材授权）。
 - `ref`：行号、秒数或文件名。
 - `level`：`block` 发不出去 / `warn` 可能限流 / `info` 提醒。
+- `block` 和 `warn` 必须写 `fix` 和 `back_to`。
+- 常用的扩展字段：`x_at`（成片第几秒）、`x_basis`（依据和来源）、`x_kind`（明确风险 / 需复核 / 提醒 / 未检查）。
+- 覆盖之前，上一份存成 `07-compliance/work/issues_<stage>_<n>.json`。
+- `report.md`：给人看的报告，先写结论和最先要改的，再逐条写，最后写查了哪些、没查哪些、规则核实到哪天。
 
 ## 08-publish/<平台>.json
 
@@ -285,6 +301,12 @@ window.STUDIO_PROGRESS = {
  "choices_at": "2026-11-27T10:00:00"}
 ```
 `projects_root` 为空时，用当前工作目录下的 `studio-projects/`。`choices`：用户确认过的每个模块用哪个 skill，`studio.py prefer` 写；有的模块不再问。05 只记外接，风格每条片都问（记的 main 只当默认）。可选 `font_dirs`：除系统字体目录外，doctor 还去哪找字体。
+
+## 风格档案（`<projects_root>/_profiles/<账号>/`）
+
+- 写稿 skill 用。一个账号一个文件夹，`spoken.md` 是口播风格；账号默认叫 `default`。
+- 和项目文件夹放在一起，不在 studio 文件夹里：更新 studio 不会动它，拷 studio 给别人也不会带走。
+- 文件开头写 `status: draft`（还没让用户确认）或 `confirmed`（用户确认过）。
 
 ## env.json（studio 根目录，doctor 写）
 

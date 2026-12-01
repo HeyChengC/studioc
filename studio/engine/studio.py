@@ -22,7 +22,7 @@
 import argparse, datetime, json, os, re, sys, time
 
 SPEC = 'studio/1'
-VERSION = '0.3.0'
+VERSION = '0.4.0'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = [('01-topic', '选题'), ('02-script', '写稿'), ('03-voice', '配音'), ('04-assets', '素材'),
            ('05-edit', '剪辑出片'), ('06-cover', '封面·标题·标签'), ('07-compliance', '合规审核'), ('08-publish', '待发布')]
@@ -30,6 +30,7 @@ NAMES = dict(MODULES)
 KINDS = ['host', 'ref', 'script', 'audio', 'other']
 STATUS = ['todo', 'doing', 'done', 'skip', 'back']
 LEVELS = ['block', 'warn', 'info']
+WHERE = ['script', 'subtitle', 'frame', 'cover', 'title', 'tag', 'audio', 'desc', 'asset']
 IMG = ('.png', '.jpg', '.jpeg', '.webp')
 
 
@@ -305,6 +306,13 @@ def c_script(proj, E, W, deep):
         seen.add(lid)
         if not str(l.get('text', '')).strip():
             E.append('script.json 的 %s 没有 text' % (lid or i))
+        if 'say' in l and not isinstance(l.get('say'), str):
+            E.append('script.json 的 %s 的 say 要是文字' % (lid or i))
+    fp = P(proj, '02-script', 'facts.md')
+    if os.path.exists(fp):
+        n = len(re.findall(r'^\|.*待核', open(fp, encoding='utf-8').read(), re.M))
+        if n:
+            W.append('facts.md 里有 %d 条事实待核，给用户看稿子时一起说' % n)
 
 
 def c_voice(proj, E, W, deep):
@@ -514,10 +522,24 @@ def c_comp(proj, E, W, deep):
         return
     if c.get('stage') not in ('script', 'final'):
         E.append('issues.json 的 stage 要是 script 或 final')
-    items = c.get('items') or []
+    raw = c.get('items') or []
+    items = [it for it in raw if isinstance(it, dict)]
+    if len(items) != len(raw):
+        E.append('issues.json 的 items 里有不是对象的条目')
+    mods = [k for k, _ in MODULES]
     for it in items:
+        tag = it.get('text') or it.get('ref') or '?'
         if it.get('level') not in LEVELS:
-            E.append('合规问题"%s"的 level 要是 block / warn / info' % it.get('text', '?'))
+            E.append('合规问题"%s"的 level 要是 block / warn / info' % tag)
+        if it.get('where') not in WHERE:
+            W.append('合规问题"%s"的 where 不认识：%s' % (tag, it.get('where')))
+        if it.get('level') in ('block', 'warn'):
+            if not it.get('fix'):
+                E.append('合规问题"%s"没写怎么改（fix）' % tag)
+            if it.get('back_to') not in mods:
+                E.append('合规问题"%s"的 back_to 要写退回哪个模块（比如 02-script）' % tag)
+    if not os.path.exists(P(proj, '07-compliance', 'report.md')):
+        W.append('缺 07-compliance/report.md（给用户看的报告）')
     blk = [it for it in items if it.get('level') == 'block']
     if blk:
         E.append('有 %d 处会发不出去，按 back_to 退回去改' % len(blk))

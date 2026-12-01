@@ -3,7 +3,7 @@ name: studio
 description: 做视频的总包。从选题、写稿、配音、找素材、剪辑出片、封面标题标签、合规审核到待发布，一条龙调度各模块的 skill 完成。用户说"做一条片""做个视频""把这条口播做成片""出片""剪一条""做一条 xx 风格的片""只做封面""只精修口播"，或者发来参考视频、稿子、音频、真人口播要做视频时使用。也负责装新 skill（"用 studio 装 …"）、存配方（"存成配方"）、用配方（"用 xx 配方做一条"）。
 ---
 
-# studio：做视频的总包（0.3.0）
+# studio：做视频的总包（0.4.0）
 
 你是总包：**只有你和用户说话**。各模块的 skill 只干活，不直接问用户。
 
@@ -51,6 +51,7 @@ studio/
 ### 1. 建项目、收东西
 
 - 项目放在 `config.json` 的 `projects_root`。没设就用当前工作目录下的 `studio-projects/`，写回 config，并告诉用户一次放在哪。
+- 写稿用的风格档案放在 `<projects_root>/_profiles/<账号>/`，一个账号一份，不在 studio 文件夹里。
 - 建项目：`python S/engine/studio.py new <projects_root> "<题目>" --goal film,cover,publish --aspect 9:16 --duration 60`，会打印项目路径。
   - goal：要成片写 `film`，要封面·标题·标签写 `cover`，要填好发布页写 `publish`。用户只要哪样就只写哪样。画幅、时长用户说了才写，没说的在第 2 步问。
 - 用户发来的每个文件：`python S/engine/studio.py add <项目> <文件> --kind host|ref|script|audio|other --note "<用户怎么说的>"`。
@@ -94,7 +95,7 @@ studio/
 
 **05 剪辑出片固定三步**：按风格 skill 写分镜表 `05-edit/shots.md`（格式见 `references/shots-template.md`）→ 风格 skill 出片 → 按 `references/review.md` 审片、写 `review.json`。不过就按 `back_to` 退回，只改受影响的镜头，最多三轮；还不过就给用户看，说清卡在哪。外接 skill（比如 sound）在风格 skill 需要的那一步调用。
 
-**07 合规审核做两次**：稿子写完先查（stage: script），在出片前改掉，省得重渲；06 做完再整体查（stage: final）。`block` 的退回对应模块，只改受影响的部分；`warn` 告诉用户，由他定。
+**07 合规审核做两次**：稿子写完先查（stage: script），在出片前改掉，省得重渲；06 做完再整体查（stage: final）。`block` 的退回对应模块，只改受影响的部分；`warn` 告诉用户，由他定。给用户看的是 `07-compliance/report.md`。
 
 **08 待发布**：只把各平台的发布页填好，写 `08-publish/<平台>.json`（status: filled），告诉用户去点发布。用户说发了，把 status 改成 published、填上链接。
 
@@ -102,9 +103,9 @@ studio/
 
 **要问的（只有这些）：**
 - **环境缺东西**：装之前问（见"环境"）
-- **风格、画幅**：每条新片都问；**时长**估不了才问（给了稿子、口播、音频就不问）；**第一次的模块选择**跟它们一起问（第 2 步）
+- **风格、画幅**：每条新片都问；**时长**估不了才问（给了稿子、口播、音频就不问）；**第一次的模块选择**跟它们一起问（第 2 步）；第一次写稿、还没有风格档案时，也一起问有没有两三篇以前的稿子可以学（可以跳过，跳过就按风格推荐的写法）
 - **选题**：只在用户连题目都没给、01 自己出题时问。给 3 个，推荐第一个
-- **稿子**：出片前一定要确认。AI 写的给看全文；用户给的稿子给看整理后的版本；真人口播给看转出来的稿子和改了哪些错字。稿子阶段查出的合规问题一起看。稿子定了才往下做 03、04、05
+- **稿子**：出片前一定要确认。AI 写的给看全文；用户给的稿子给看整理后的版本；真人口播给看转出来的稿子和改了哪些错字。稿子阶段查出的合规问题、`02-script/facts.md` 里待核的事实一起看。稿子定了才往下做 03、04、05
 - **成片**：审片过了给用户看
 - **封面·标题·标签**：出几版让用户挑
 - **合规**：有 block，而且要改原意时
@@ -147,7 +148,7 @@ studio/
 
 用户拿到新版本、说"更新 studio"时：
 - **换掉**：SKILL.md、CHANGELOG.md、engine/、references/、assets/
-- **不动**：config.json（里面有用户确认过的选择）、registry.json、env.json、modules/、adapters/、recipes/，以及所有项目文件夹
+- **不动**：config.json（里面有用户确认过的选择）、registry.json、env.json、modules/、adapters/、recipes/，以及所有项目文件夹和风格档案（`_profiles/`）
 - 换完跑一次 `doctor`，再对最近一个项目跑一次 `check`。跟用户说一句从哪版升到哪版，照 CHANGELOG 说主要改了什么
 
 改 studio 本身时（做新版本）：改 VERSION 和本文件标题，在 CHANGELOG 最上面加一节。
