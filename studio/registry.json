@@ -100,6 +100,23 @@
    "version": "1.0.0",
    "checked": "2026-12-01",
    "note": "发布前自查：稿子阶段、发布前各查一次"
+  },
+  {
+   "name": "publish-fill",
+   "module": "08-publish",
+   "role": "main",
+   "kind": null,
+   "path": "modules/08-publish/publish-fill",
+   "adapter": null,
+   "needs": [
+    {
+     "need": "py:playwright",
+     "hint": "用本机的 Chrome 或 Edge，不用另外下载 Chromium"
+    }
+   ],
+   "version": "1.0.0",
+   "checked": "2026-12-01",
+   "note": "待发布：抖音自动填到发布前（专用浏览器、用户自己扫码），小红书、B站、视频号手动交接；不点发布"
   }
  ]
 }

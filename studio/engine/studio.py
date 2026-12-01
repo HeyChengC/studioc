@@ -22,7 +22,7 @@
 import argparse, datetime, json, os, re, sys, time
 
 SPEC = 'studio/1'
-VERSION = '0.4.0'
+VERSION = '0.5.0'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = [('01-topic', '选题'), ('02-script', '写稿'), ('03-voice', '配音'), ('04-assets', '素材'),
            ('05-edit', '剪辑出片'), ('06-cover', '封面·标题·标签'), ('07-compliance', '合规审核'), ('08-publish', '待发布')]
@@ -565,8 +565,10 @@ def c_publish(proj, E, W, deep):
             _exists(proj, o.get('video'), '%s 的 video' % f, E)
         if o.get('cover'):
             _exists(proj, o.get('cover'), '%s 的 cover' % f, E)
-        if o.get('status') not in ('filled', 'published'):
-            E.append('%s 的 status 要是 filled 或 published' % f)
+        if o.get('status') not in ('filled', 'ready', 'published'):
+            E.append('%s 的 status 要是 filled、ready 或 published' % f)
+        if o.get('status') in ('filled', 'ready') and o.get('x_todo'):
+            W.append('%s 还有 %d 项要用户自己补：%s' % (f, len(o['x_todo']), '；'.join(o['x_todo'])[:120]))
 
 
 CHECKS = {'01-topic': c_topic, '02-script': c_script, '03-voice': c_voice, '04-assets': c_assets,

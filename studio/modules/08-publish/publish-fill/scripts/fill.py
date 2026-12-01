@@ -1,0 +1,222 @@
+# -*- coding: utf-8 -*-
+"""08 待发布：把成片、封面、标题、简介、话题和 AI 声明放进各平台的发布页，停在发布前，由用户自己点发布。
+
+  python fill.py <项目> [--platforms douyin,xiaohongshu] [--account default] [--ai auto|yes|no] [--wait-login 180] [--no-open]
+  python fill.py --login douyin [--account default] [--wait-login 300]      # 第一次用：打开专用窗口让用户扫码登录
+
+- 抖音：自动填。用专用浏览器窗口，用户自己扫码登录。
+- 小红书、B站、视频号：手动交接。打开发布页，文案写进 08-publish/work/<平台>_文案.md，再打开素材所在的文件夹，由用户自己填。
+不点发布，不存草稿，不定时。遇到验证码、短信、实名验证就停，交给用户。
+退出码：0 全部填好或交接好；3 要用户登录或验证；1 有错误。
+"""
+import argparse, datetime, json, os, subprocess, sys, webbrowser
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+PLAT = {
+    'douyin': {'name': '抖音', 'title_max': 30, 'ai': '自主声明 → 内容由AI生成', 'auto': True,
+               'page': 'https://creator.douyin.com/creator-micro/content/upload'},
+    'xiaohongshu': {'name': '小红书', 'title_max': 20, 'ai': '添加内容类型声明 → 笔记含AI合成内容', 'auto': False,
+                    'page': 'https://creator.xiaohongshu.com/publish/publish'},
+    'bilibili': {'name': 'B站', 'title_max': 80, 'ai': '创作声明 → 含AI生成内容', 'auto': False,
+                 'page': 'https://member.bilibili.com/platform/upload/video/frame'},
+    'channels': {'name': '视频号', 'title_max': 16, 'ai': '声明 → 含AI生成内容（短标题最多 16 字）', 'auto': False,
+                 'page': 'https://channels.weixin.qq.com/platform'},
+}
+ALIAS = {'dy': 'douyin', 'xhs': 'xiaohongshu', 'bili': 'bilibili', 'wechat_channels': 'channels', 'shipinhao': 'channels'}
+
+
+def rj(p):
+    try:
+        return json.load(open(p, encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+
+
+def rel(proj, p):
+    return os.path.relpath(p, proj).replace('\\', '/') if p else None
+
+
+def gate(proj):
+    """07 发布前那次检查要做过，而且没有没改完的 block"""
+    iss = rj(os.path.join(proj, '07-compliance', 'issues.json'))
+    if not isinstance(iss, dict) or iss.get('stage') != 'final':
+        sys.exit('先跑 07 发布前那次检查（issues.json 的 stage 要是 final）')
+    blocks = [it for it in iss.get('items') or [] if isinstance(it, dict) and it.get('level') == 'block']
+    if blocks:
+        sys.exit('07 还有 %d 处会发不出去的问题没改完，先按 back_to 改掉' % len(blocks))
+    return iss
+
+
+def ai_needed(proj, iss, mode):
+    if mode in ('yes', 'no'):
+        return mode == 'yes', '这次指定的'
+    if 'x_ai_declare' in iss:
+        return bool(iss['x_ai_declare']), '07 判断的（x_ai_declare）'
+    why = []
+    w = rj(os.path.join(proj, '03-voice', 'words.json')) or {}
+    if w.get('x_tts'):
+        why.append('配音是 AI 合成的（包括用本人声音做的音色）')
+    for it in (rj(os.path.join(proj, '04-assets', 'sources.json')) or {}).get('items') or []:
+        if isinstance(it, dict) and it.get('src_url') == 'generated':
+            why.append('素材 %s 是 AI 生成的' % it.get('id'))
+    return bool(why), '；'.join(why) or '没发现 AI 生成的内容'
+
+
+def job_for(proj, plat, pj):
+    meta = rj(os.path.join(proj, '06-cover', 'meta.json')) or {}
+    vertical = (pj.get('format') or {}).get('aspect') == '9:16'
+    video = next((os.path.join(proj, '05-edit', f) for f in (['film_9x16.mp4'] if vertical else []) + ['film.mp4']
+                  if os.path.exists(os.path.join(proj, '05-edit', f))), None)
+    if not video:
+        sys.exit('缺成片 05-edit/film.mp4')
+    titles, chosen = meta.get('titles') or [], meta.get('chosen') or {}
+    ti = chosen.get('title', 0)
+    title = titles[ti] if isinstance(ti, int) and ti < len(titles) else (ti if isinstance(ti, str) else (titles[0] if titles else ''))
+    pp = (meta.get('per_platform') or {}).get(plat) or {}
+    title, desc, tags = pp.get('title') or title, pp.get('desc') or meta.get('desc') or '', pp.get('tags') or meta.get('tags') or []
+    if not title:
+        sys.exit('06-cover/meta.json 里没有标题')
+    covers = [c for c in [chosen.get('cover')] + (meta.get('covers') or []) if c]
+    port = next((c for c in covers if '9x16' in c), None)
+    land = next((c for c in covers if '9x16' not in c), None)
+    ab = lambda c: os.path.normpath(os.path.join(proj, c)) if c and os.path.exists(os.path.join(proj, c)) else None
+    port, land = ab(port), ab(land)
+    if vertical and not port:          # 竖屏片只有一张封面：当竖封面用
+        port, land = land, None
+    return {'video': os.path.normpath(video), 'title': title.strip(), 'desc': desc.strip(), 'tags': [str(t).lstrip('#') for t in tags],
+            'cover_portrait': port, 'cover_landscape': land}
+
+
+def open_path(p):
+    if os.name == 'nt':
+        os.startfile(p)
+    elif sys.platform == 'darwin':
+        subprocess.Popen(['open', p])
+    else:
+        subprocess.Popen(['xdg-open', p])
+
+
+def handoff(proj, plat, job, ai, why, no_open):
+    info, work = PLAT[plat], os.path.join(proj, '08-publish', 'work')
+    os.makedirs(work, exist_ok=True)
+    md = os.path.join(work, '%s_文案.md' % plat)
+    lines = ['# %s 发布：自己填，填完自己点发布' % info['name'], '',
+             '发布页：%s' % info['page'], '', '## 标题', job['title'], '', '## 简介', job['desc'] or '（无）', '',
+             '## 话题', ' '.join('#' + t for t in job['tags']) or '（无）', '',
+             '## 文件', '- 视频：%s' % job['video']] + \
+            ['- 竖封面：%s' % job['cover_portrait']] * bool(job['cover_portrait']) + ['- 横封面：%s' % job['cover_landscape']] * bool(job['cover_landscape']) + \
+            ['', '## 声明', ('要勾：%s（%s）' % (info['ai'], why)) if ai else '不用勾 AI 声明（%s）' % why]
+    open(md, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+    if not no_open:
+        webbrowser.open(info['page'])
+        open_path(os.path.dirname(job['video']))
+    todo = ['打开发布页自己填，文案在 %s' % rel(proj, md)] + (['勾上 AI 声明：%s' % info['ai']] if ai else [])
+    return 'ready', todo, md
+
+
+def write(proj, plat, job, status, todo, ai, why, page=None, shot=None, md=None):
+    out = {'spec': 'studio/1', 'platform': plat, 'video': rel(proj, job['video']),
+           'cover': rel(proj, job['cover_portrait'] or job['cover_landscape']), 'title': job['title'], 'desc': job['desc'],
+           'tags': job['tags'], 'status': status, 'url': None, 'x_page': page, 'x_todo': todo, 'x_ai': ai, 'x_ai_why': why,
+           'x_shot': rel(proj, shot), 'x_handoff': rel(proj, md), 'x_at': datetime.datetime.now().isoformat(timespec='seconds')}
+    json.dump(out, open(os.path.join(proj, '08-publish', '%s.json' % plat), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+
+def connect(pw, account):
+    import browser
+    port, d, new = browser.ensure(account)
+    b = pw.chromium.connect_over_cdp('http://127.0.0.1:%d' % port)
+    ctx = b.contexts[0] if b.contexts else b.new_context()
+    return ctx, d
+
+
+def login(plat, account, seconds):
+    if plat != 'douyin':
+        sys.exit('%s 用手动交接，不用在专用窗口登录' % PLAT[plat]['name'])
+    from playwright.sync_api import sync_playwright
+    import douyin
+    with sync_playwright() as pw:
+        ctx, d = connect(pw, account)
+        page = ctx.new_page()
+        page.goto(douyin.UPLOAD, wait_until='domcontentloaded', timeout=90000)
+        page.wait_for_timeout(2500)
+        ok = douyin.wait_login(page, seconds, print)
+    print('抖音已登录（登录状态在 %s）' % d if ok else '还没登录：在窗口里扫码，登好了再跑一次')
+    return 0 if ok else 3
+
+
+def main():
+    sys.stdout.reconfigure(encoding='utf-8')
+    ap = argparse.ArgumentParser()
+    ap.add_argument('proj', nargs='?'); ap.add_argument('--platforms'); ap.add_argument('--account', default='default')
+    ap.add_argument('--ai', choices=['auto', 'yes', 'no'], default='auto'); ap.add_argument('--wait-login', type=int, default=180)
+    ap.add_argument('--no-open', action='store_true'); ap.add_argument('--login')
+    a = ap.parse_args()
+    if a.login:
+        return login(ALIAS.get(a.login, a.login), a.account, a.wait_login)
+    if not a.proj:
+        ap.error('要写项目文件夹')
+    proj = os.path.abspath(a.proj)
+    pj = rj(os.path.join(proj, 'project.json')) or {}
+    rec = (pj.get('recipe') or {}).get('08-publish')
+    if a.platforms:
+        want = a.platforms.split(',')
+    elif isinstance(rec, list) and all(ALIAS.get(x, x) in PLAT for x in rec):
+        want = rec
+    elif isinstance(rec, dict) and isinstance(rec.get('platforms'), list):
+        want = rec['platforms']
+    else:
+        want = ['douyin']
+    plats = [ALIAS.get(p.strip(), p.strip()) for p in want]
+    bad = [p for p in plats if p not in PLAT]
+    if bad:
+        sys.exit('不认识的平台：%s（可用：%s）' % ('、'.join(bad), '、'.join(PLAT)))
+    iss = gate(proj)
+    ai, why = ai_needed(proj, iss, a.ai)
+    jobs = {p: job_for(proj, p, pj) for p in plats}
+    long_ = ['%s 的标题 %d 字，超过上限 %d 字' % (PLAT[p]['name'], len(j['title']), PLAT[p]['title_max'])
+             for p, j in jobs.items() if len(j['title']) > PLAT[p]['title_max']]
+    if long_:
+        sys.exit('；'.join(long_) + '。退回 06 在 per_platform 里写短一点的标题，这里不自己截断')
+    os.makedirs(os.path.join(proj, '08-publish', 'work'), exist_ok=True)
+    code = 0
+    for p in plats:
+        job, info = jobs[p], PLAT[p]
+        if not info['auto']:
+            st, todo, md = handoff(proj, p, job, ai, why, a.no_open)
+            write(proj, p, job, st, todo, ai, why, page=info['page'], md=md)
+            print('%s：手动交接，文案在 08-publish/work/%s_文案.md' % (info['name'], p))
+            continue
+        from playwright.sync_api import sync_playwright
+        import douyin
+        with sync_playwright() as pw:
+            ctx, _ = connect(pw, a.account)
+            page = ctx.new_page()
+            try:
+                st, todo = douyin.fill(page, job, a.wait_login, lambda m: print('%s：%s' % (info['name'], m)))
+            except Exception as e:
+                st, todo = 'error', ['自动填到一半出错（%s）：页面留着，剩下的自己填' % str(e).splitlines()[0][:80]]
+            shot = os.path.join(proj, '08-publish', 'work', '%s.png' % p) if st in ('filled', 'error') else None
+            try:
+                if shot:
+                    page.screenshot(path=shot, full_page=True)
+            except Exception:
+                shot = None
+            url = page.url
+        if st in ('need_login', 'need_verify'):
+            print('%s：%s' % (info['name'], todo[0]))
+            code = 3
+            continue
+        write(proj, p, job, 'filled', todo, ai, why, page=url, shot=shot)
+        print('%s：填好了，停在发布前，没点发布。%s' % (info['name'], '还要你补：' + '；'.join(todo) if todo else '每项都核对过'))
+        if st == 'error':
+            code = max(code, 1)
+    print('AI 声明：%s（%s）' % ('要勾' if ai else '不用勾', why))
+    print('发完告诉 studio，把 08-publish/<平台>.json 改成 published、填上链接。专用浏览器窗口用完可以关掉。')
+    return code
+
+
+if __name__ == '__main__':
+    sys.exit(main())

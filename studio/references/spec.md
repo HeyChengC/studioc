@@ -214,7 +214,9 @@
   "url": null
 }
 ```
-- `status`：`filled` 发布页已填好，等用户自己点 / `published` 用户点完，`url` 回填。
+- `status`：`filled` 发布页已填好，等用户自己点 / `ready` 材料备好了，页面由用户自己填（手动交接）/ `published` 用户点完，`url` 回填。
+- 常用扩展字段：`x_page`（发布页网址）、`x_todo`（要用户自己补的项）、`x_ai`（要不要勾 AI 声明）、`x_shot`（填好后的截图）、`x_handoff`（手动交接的文案文件）。
+- 07 可以在 issues.json 顶层写 `x_ai_declare`（true / false），08 直接照它勾 AI 声明。
 
 ## questions.json（skill 交回给 studio 的问题）
 

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 0.5.0（2026-12-01）
+- 03 配音：`temp-voice`（edge-tts 临时配音，逐字时间直接取，念法和写法自动对齐）、`host-polish`（真人口播精修：缩停顿、逐字对齐，口头语和重复只给建议、确认后才剪）
+- 04 素材：主 skill `cn-sourcing`（国内直连来源表，新闻、B站、公告三个搜索入口，PDF 渲页，授权判断）；外接 `footage`（实拍视频截段、联系表、切点、抽帧）、`news-snap`（新闻原文截图、关键句的框）。下载的东西都自动登记进 sources.json
+- 08 待发布：`publish-fill`，抖音自动填到发布前（专用浏览器窗口，用户自己扫码登录），小红书、B站、视频号手动交接；不点发布、不存草稿
+- spec：08 的 status 加 `ready`（手动交接）；07 可以写 `x_ai_declare` 给 08 用
+- 总规矩加第 9 条：配音只用本人或拿到授权的声音，用了 AI 配音按平台要求声明
+
 ## 0.4.0（2026-12-01）
 - 02 写稿接入主 skill `spoken-script`：一个账号一份风格档案（`<projects_root>/_profiles/<账号>/spoken.md`）；写稿、整理用户给的稿子、按意见只改受影响的句子；`lint.py` 查表达毛病、缺念法、长句和时长；交 `script.json` 和 `facts.md`（事实和出处）
 - 07 合规审核接入主 skill `publish-check`：稿子阶段和发布前各查一次，财经、AI 声明、素材权利、导流细查；发布前直接用 `03-voice/words.json`，不再识别语音；`frames.py` 抽帧拼联系表，`scan.py` 找线索；交 `issues.json` 和给人看的 `report.md`
