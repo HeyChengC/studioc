@@ -1,0 +1,213 @@
+# -*- coding: utf-8 -*-
+"""B站创作中心投稿页：传视频、填标题和简介、换标签、选创作声明、选分区、传封面，核对后截图。不点投稿，不存草稿。
+
+页面是 Vue 写的，没有 shadow DOM。点击都用页面里的 click()，标签页在后台、窗口被挡住也能填，不用切到前台。
+B站改版后选择器会失效：失效的项记进待办，留给用户自己填，不硬点。
+"""
+import time
+
+HOST = 'bilibili.com'
+UPLOAD = 'https://member.bilibili.com/platform/upload/video/frame'
+AI_TEXT = '含AI生成内容'
+REPOST = '内容为转载'
+TAG_MAX = 10
+
+
+def js_click(loc, timeout=8000):
+    loc.wait_for(state='attached', timeout=timeout)
+    loc.evaluate("e => typeof e.click === 'function' ? e.click() : "      # svg 图标没有 click()
+                 "e.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window}))")
+
+
+def visible(page, *texts):
+    for t in texts:
+        try:
+            loc = page.get_by_text(t).first
+            if loc.count() and loc.is_visible():
+                return t
+        except Exception:
+            pass
+    return None
+
+
+def logged_in(page):
+    return 'member.bilibili.com' in page.url and 'passport' not in page.url
+
+
+def blocked(page):
+    return visible(page, '安全验证', '请完成验证', '短信验证', '请输入验证码', '实名认证', '绑定手机')
+
+
+def wait_login(page, seconds, log):
+    if logged_in(page):
+        return True
+    log('B站还没登录：请在专用浏览器窗口里扫码登录（最多等 %d 秒）' % seconds)
+    end = time.time() + seconds
+    while time.time() < end:
+        page.wait_for_timeout(3000)
+        if logged_in(page):
+            if 'upload/video' not in page.url:
+                page.goto(UPLOAD, wait_until='domcontentloaded', timeout=90000)
+                page.wait_for_timeout(2500)
+            return True
+    return False
+
+
+def pick_statement(page, text):
+    """创作声明是单选下拉：内容无需标注 / 含AI生成内容 / 含虚构演绎内容 / 内容含营销信息 / 个人观点，仅供参考 / 内容为转载"""
+    sel = page.locator('.creation-statement-container .bcc-select').first
+    inp = sel.locator('input.bcc-select-input-inner').first
+    js_click(inp)
+    page.wait_for_timeout(800)
+    opt = sel.locator('li.bcc-option').filter(has_text=text).first
+    if not opt.count():
+        return None
+    js_click(opt)
+    page.wait_for_timeout(1000)
+    lst = sel.locator('.bcc-select-list-wrap').first
+    if lst.count() and lst.is_visible():           # 下拉没收起来会挡住下面的分区
+        js_click(page.locator('.creation-statement-container h3.section-title-content-main').first)
+        page.wait_for_timeout(500)
+    return inp.input_value()
+
+
+def set_tags(page, tags):
+    box = page.locator('#tag-container').first
+    items = box.locator('.label-item-v2-container')
+    for _ in range(20):                             # 先清掉 B站自动推荐的标签
+        if not items.count():
+            break
+        js_click(items.first.locator('.close').first)
+        page.wait_for_timeout(400)
+    inp = box.locator('input.input-val').first
+    for t in tags[:TAG_MAX]:
+        inp.fill(t)
+        inp.press('Enter')
+        page.wait_for_timeout(700)
+    return [x.strip() for x in items.locator('.label-item-v2-content').all_inner_texts()]
+
+
+def set_cover(page, img):
+    """封面弹窗里有 4:3（首页推荐）和 16:9（个人空间）两块，同一张横图各传一次"""
+    slot = page.locator('.cover .cover-empty').first      # 点击事件挂在这一层，点外面的 cover-main 不会开弹窗
+    if not slot.count():
+        slot = page.locator('.cover .cover-main .cover-slot').first
+    js_click(slot)
+    dlg = page.locator('.cover-editor').first
+    dlg.wait_for(state='visible', timeout=10000)
+    up = dlg.locator('.cover-upload input[type=file]').first
+    up.set_input_files(img)
+    page.wait_for_timeout(3500)
+    p169 = dlg.locator('.cover-editor-panel-canvas > div').filter(has_text='16:9').first
+    if p169.count():
+        js_click(p169.locator('.cover-editor-panel-canvas-title .text').first)
+        page.wait_for_timeout(1200)
+        up.evaluate("e => { e.value = '' }")
+        up.set_input_files(img)
+        page.wait_for_timeout(3500)
+    js_click(dlg.locator('.cover-editor-button .submit').filter(has_text='完成').first)
+    for _ in range(20):
+        page.wait_for_timeout(500)
+        if not dlg.is_visible():
+            break
+    return page.locator('.cover .cover-main .cover-img').count() > 0 and not dlg.is_visible()
+
+
+def fill(page, job, wait_seconds, log):
+    """返回 (状态, 待办)。状态：filled / need_login / need_verify / error"""
+    todo = []
+    page.goto(UPLOAD, wait_until='domcontentloaded', timeout=90000)   # 每次从空的投稿页开始
+    page.wait_for_timeout(3000)
+    if not wait_login(page, wait_seconds, log):
+        return 'need_login', ['在专用浏览器窗口里扫码登录 B站创作中心，登好后重跑']
+    if blocked(page):
+        return 'need_verify', ['B站要你验证（%s）：在窗口里自己完成，再重跑' % blocked(page)]
+    note = page.locator('.videoup-notification-dialog').first
+    if note.count() and note.is_visible():          # "上传完成时通知你"的弹窗，关掉
+        js_click(note.locator('.bcc-dialog__close').first)
+    up = page.locator('.bcc-upload-wrapper input[type=file]').first
+    up.wait_for(state='attached', timeout=60000)
+    up.set_input_files(job['video'])
+    log('视频开始上传')
+    title = page.locator('.video-title input.input-val').first
+    title.wait_for(state='visible', timeout=120000)
+
+    title.fill(job['title'])
+    if job.get('source'):
+        got = pick_statement(page, REPOST)
+        src = page.locator('.statement-source input, input[placeholder*="转载视频请注明来源"]').first
+        if got == REPOST and src.count():
+            src.fill(job['source'])
+        else:
+            todo.append('创作声明没选上「%s」：自己选，再填转载来源' % REPOST)
+        if job['ai']:
+            todo.append('B站的创作声明只能选一项，已选转载；用了 AI 的，在简介里说明')
+    elif job['ai']:
+        if pick_statement(page, AI_TEXT) != AI_TEXT:
+            todo.append('创作声明没选上：在「创作声明」里选「%s」' % AI_TEXT)
+    else:
+        todo.append('创作声明是必填项：自己选一项（没有 AI、转载、营销内容的，选「内容无需标注」）')
+
+    got_tags = set_tags(page, job['tags'])
+    if len(job['tags']) > TAG_MAX:
+        todo.append('B站最多 %d 个标签，后面 %d 个没加' % (TAG_MAX, len(job['tags']) - TAG_MAX))
+    miss = [t for t in job['tags'][:TAG_MAX] if t not in got_tags]
+    if miss:
+        todo.append('这些标签没加上：' + '、'.join(miss))
+
+    ed = page.locator('.desc-container .ql-editor').first
+    if job['desc']:
+        ed.evaluate('e => e.focus()')
+        page.keyboard.press('Control+KeyA')
+        page.keyboard.press('Delete')
+        for i, line in enumerate(job['desc'].split('\n')):
+            if i:
+                page.keyboard.press('Enter')
+            if line:
+                page.keyboard.insert_text(line)
+        page.wait_for_timeout(800)
+
+    zone = page.locator('.video-human-type .select-controller').first
+    if job.get('zone'):
+        js_click(zone)
+        page.wait_for_timeout(800)
+        item = page.locator('.video-human-type .drop-list-v2-item[title="%s"]' % job['zone']).first
+        if item.count():
+            js_click(item)
+            page.wait_for_timeout(800)
+        if zone.inner_text().strip() != job['zone']:
+            todo.append('分区没选上「%s」：自己选' % job['zone'])
+    elif zone.count():
+        todo.append('分区是 B站自动选的「%s」，核对一下（想固定分区，在 06 的 per_platform.bilibili 写 zone）' % zone.inner_text().strip())
+
+    end = time.time() + 900
+    while time.time() < end:
+        if page.locator('.task-status-success').count():
+            break
+        if visible(page, '上传失败'):
+            return 'error', ['视频上传失败：在页面上重新上传，或者换个网络再跑']
+        if blocked(page):
+            return 'need_verify', ['B站要你验证（%s）：在窗口里自己完成，再重跑' % blocked(page)]
+        page.wait_for_timeout(2000)
+    else:
+        todo.append('15 分钟内没传完：看一下页面上的上传进度')
+    log('视频传完了')
+
+    img = job.get('cover_landscape') or job.get('cover_portrait')
+    if img:
+        try:
+            if not set_cover(page, img):
+                todo.append('封面没设上：在页面上点封面，传 %s' % img)
+            elif not job.get('cover_landscape'):
+                todo.append('B站封面是横的，只有竖封面，传上去会被裁：看一眼封面')
+        except Exception as e:
+            todo.append('封面没设上（%s）：在页面上自己传' % str(e).splitlines()[0][:60])
+    else:
+        todo.append('没有封面图：B站会用视频里的一帧，自己换一张')
+
+    if title.input_value().strip() != job['title']:
+        todo.append('标题和要填的不一样，核对一下')
+    flat = lambda s: ''.join(s.split())
+    if job['desc'] and flat(job['desc'])[:40] not in flat(ed.inner_text()):
+        todo.append('简介没填全，核对一下')
+    return 'filled', todo

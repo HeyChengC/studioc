@@ -306,7 +306,7 @@ def main():
             shot = os.path.join(proj, '08-publish', 'work', '%s.png' % p) if st in ('filled', 'error') else None
             try:
                 if shot:
-                    page.screenshot(path=shot, full_page=True)
+                    page.screenshot(path=shot, full_page=True, timeout=15000)   # 标签页在后台时可能截不了，截不了就算了
             except Exception:
                 shot = None
             url = page.url
