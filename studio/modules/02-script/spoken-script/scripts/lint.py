@@ -56,7 +56,7 @@ def check_line(l, allow, is_json):
             if m.group(0) in allow:
                 continue
             out.append('%s：「%s」，%s' % (cat, m.group(0), hint))
-    if is_json and NEED_SAY.search(text) and not l.get('say'):
+    if is_json and NEED_SAY.search(re.sub(r'\d{4}年', '', text)) and not l.get('say'):   # 2024年 这类年份配音都念得对
         out.append('缺念法：有数字、符号或英文，写一个 say')
     n = chars(text)
     if n > LONG:
