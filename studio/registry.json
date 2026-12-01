@@ -44,6 +44,22 @@
    "note": "真人口播精修：缩停顿、逐字对齐；口头语和重复只给建议"
   },
   {
+   "name": "footage",
+   "module": "04-assets",
+   "role": "addon",
+   "kind": null,
+   "path": "modules/04-assets/addons/footage",
+   "adapter": null,
+   "needs": [
+    "py:yt_dlp=yt-dlp",
+    "ffmpeg",
+    "ffprobe"
+   ],
+   "version": "1.0.0",
+   "checked": "2026-12-01",
+   "note": "实拍视频：B站直连搜索、只下一段、联系表、切点、抽帧、原声响度；自动登记出处"
+  },
+  {
    "name": "publish-check",
    "module": "07-compliance",
    "role": "main",
