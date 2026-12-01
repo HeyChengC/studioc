@@ -60,6 +60,21 @@
    "note": "实拍视频：B站直连搜索、只下一段、联系表、切点、抽帧、原声响度；自动登记出处"
   },
   {
+   "name": "news-snap",
+   "module": "04-assets",
+   "role": "addon",
+   "kind": null,
+   "path": "modules/04-assets/addons/news-snap",
+   "adapter": null,
+   "needs": [
+    "py:playwright",
+    "chromium"
+   ],
+   "version": "1.0.0",
+   "checked": "2026-12-01",
+   "note": "新闻原文截图：去悬浮条、等字体、量关键句的框；自动登记出处"
+  },
+  {
    "name": "publish-check",
    "module": "07-compliance",
    "role": "main",
