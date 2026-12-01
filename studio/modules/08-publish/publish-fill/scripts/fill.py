@@ -4,14 +4,14 @@
   python fill.py <项目> [--platforms douyin,xiaohongshu] [--account default] [--ai auto|yes|no] [--wait-login 180] [--no-open]
   python fill.py --login douyin [--account default] [--wait-login 300]      # 第一次用：打开专用窗口让用户扫码登录
 
-- 抖音、B站、视频号、X：自动填（scripts/ 里有这个平台的模块才自动，没有就手动交接）。用专用浏览器窗口，用户自己扫码登录。
-  X 要代理，用单独的目录（<账号>-x），默认走系统代理，可以用 STUDIO_X_PROXY 指定代理地址。
+- 抖音、B站、视频号：自动填（scripts/ 里有这个平台的模块才自动，没有就手动交接）。用专用浏览器窗口，用户自己扫码登录。
 - 小红书：手动交接。打开发布页，文案写进 08-publish/work/<平台>_文案.md，再打开素材所在的文件夹，由用户自己填。
-- X 文字当先：正文写在 06-cover/meta.json 的 per_platform.x.text，视频附在帖子里。
+- X：用用户自己的浏览器（已经登录的那个）交接。文字当先，正文写在 06-cover/meta.json 的 per_platform.x.text；
+  打开的发帖框里已经带好正文，正文也复制到剪贴板，资源管理器里选中成片，用户拖进去、检查、自己点发帖。
 不点发布，不存草稿，不定时。遇到验证码、短信、实名验证就停，交给用户。
 退出码：0 全部填好或交接好；3 要用户登录或验证；1 有错误。
 """
-import argparse, datetime, importlib, json, os, re, subprocess, sys, webbrowser
+import argparse, datetime, importlib, json, os, re, subprocess, sys, urllib.parse, webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -25,7 +25,7 @@ PLAT = {
                  'page': 'https://member.bilibili.com/platform/upload/video/frame'},
     'channels': {'name': '视频号', 'title_max': 16, 'ai': '声明 → 含AI生成内容（短标题最多 16 字）', 'mod': 'channels',
                  'page': 'https://channels.weixin.qq.com/platform/post/create'},
-    'x': {'name': 'X', 'title_max': None, 'ai': None, 'mod': 'x', 'profile': '-x', 'proxy': 'STUDIO_X_PROXY',
+    'x': {'name': 'X', 'title_max': None, 'ai': None, 'mod': None,
           'page': 'https://x.com/compose/post'},
 }
 ALIAS = {'dy': 'douyin', 'xhs': 'xiaohongshu', 'bili': 'bilibili', 'wechat_channels': 'channels', 'shipinhao': 'channels',
@@ -133,6 +133,35 @@ def open_path(p):
         subprocess.Popen(['xdg-open', p])
 
 
+def reveal(f):
+    """在文件管理器里选中这个文件，方便拖进发布页"""
+    try:
+        if os.name == 'nt':
+            subprocess.Popen(['explorer', '/select,' + os.path.normpath(f)])
+        elif sys.platform == 'darwin':
+            subprocess.Popen(['open', '-R', f])
+        else:
+            open_path(os.path.dirname(f))
+    except OSError:
+        open_path(os.path.dirname(f))
+
+
+def copy_text(path):
+    """把文本文件的内容放进剪贴板；做不到就算了，文件还在"""
+    try:
+        if os.name == 'nt':
+            subprocess.run(['powershell', '-NoProfile', '-Command',
+                            'Set-Clipboard -Value ([IO.File]::ReadAllText($env:STUDIO_CLIP, [Text.Encoding]::UTF8))'],
+                           env=dict(os.environ, STUDIO_CLIP=path), timeout=20, check=True, capture_output=True)
+        elif sys.platform == 'darwin':
+            subprocess.run(['pbcopy'], input=open(path, 'rb').read(), timeout=20, check=True)
+        else:
+            subprocess.run(['xclip', '-selection', 'clipboard'], input=open(path, 'rb').read(), timeout=20, check=True)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def handoff(proj, plat, job, ai, why, no_open):
     info, work = PLAT[plat], os.path.join(proj, '08-publish', 'work')
     os.makedirs(work, exist_ok=True)
@@ -150,11 +179,21 @@ def handoff(proj, plat, job, ai, why, no_open):
     lines = ['# %s 发布：自己填，填完自己点发布' % info['name'], '', '发布页：%s' % info['page'], ''] + body + \
             ['', '## 文件'] + files + ['', '## 声明', decl] + credit
     open(md, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+    todo = ['打开发布页自己填，文案在 %s' % rel(proj, md)]
+    if plat == 'x':
+        txt = os.path.join(work, 'x_正文.txt')
+        open(txt, 'w', encoding='utf-8').write(job['desc'])
+        todo = ['在你自己的浏览器里检查发帖框里的正文（%s 里也有一份）' % rel(proj, txt), '把成片拖进发帖框，等视频处理完']
     if not no_open:
-        webbrowser.open(info['page'])
-        open_path(os.path.dirname(job['video']))
-    todo = ['打开发布页自己填，文案在 %s' % rel(proj, md)] + (['勾上 AI 声明：%s' % info['ai']] if ai and info['ai'] else []) + \
-           ['发出后在帖子下面回复署名（文案里有）'] * bool(job.get('credits'))
+        page = info['page']
+        if plat == 'x':                   # X 的发帖链接能直接带上正文，打开就是填好字的发帖框
+            page = 'https://x.com/intent/post?text=' + urllib.parse.quote(job['desc'])
+            if copy_text(txt):
+                todo[0] += '，正文也复制到了剪贴板'
+        webbrowser.open(page)
+        reveal(job['video'])
+    todo += (['勾上 AI 声明：%s' % info['ai']] if ai and info['ai'] else []) + \
+            ['发出后在帖子下面回复署名（文案里有）'] * bool(job.get('credits'))
     return 'ready', todo, md
 
 
@@ -249,7 +288,7 @@ def main():
         if not auto(p):
             st, todo, md = handoff(proj, p, job, ai, why, a.no_open)
             write(proj, p, job, st, todo, ai, why, page=info['page'], md=md)
-            print('%s：手动交接，文案在 08-publish/work/%s_文案.md' % (info['name'], p))
+            print('%s：手动交接，文案在 08-publish/work/%s_文案.md。%s' % (info['name'], p, '；'.join(todo[1:]) if p == 'x' else ''))
             continue
         from playwright.sync_api import sync_playwright
         mod = importlib.import_module(info['mod'])
