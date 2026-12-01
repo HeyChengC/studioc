@@ -44,6 +44,18 @@
    "note": "真人口播精修：缩停顿、逐字对齐；口头语和重复只给建议"
   },
   {
+   "name": "cn-sourcing",
+   "module": "04-assets",
+   "role": "main",
+   "kind": null,
+   "path": "modules/04-assets/cn-sourcing",
+   "adapter": null,
+   "needs": [],
+   "version": "1.0.0",
+   "checked": "2026-12-01",
+   "note": "国内找素材：按句列需求，国内直连的官方来源优先；新闻、B站、公告三个搜索入口；授权判断"
+  },
+  {
    "name": "footage",
    "module": "04-assets",
    "role": "addon",
