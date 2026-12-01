@@ -46,7 +46,8 @@
 ## 六、声音（where: audio）
 
 - **S1 字幕和实际念的对不上。** 拿 words.json 和 script.json 对照，数字、人名、否定词不一样的都报。改法：按实际念的改字幕，或者重录那一句。back_to 03-voice。
-- **S2 配乐和音效的授权。** sources.json 里 license 是 unknown 的，按 warn 提醒。
+- **S2 配乐和音效的授权。** sources.json 里 license 是 unknown 的，按 warn 提醒。带 NC（非商用）、ND（禁止改编）、SA（相同方式共享）或"仅供学习"的，按 block。改法：换授权清楚的曲子。back_to 04-assets。
+- **S3 要署名的素材。** sources.json 里有 `x_credit`、没标 `x_unused` 的（比如 CC BY 的配乐），发布文案里要有这段署名，没有按 warn。08 会自动加到简介末尾，手动交接的平台要用户自己贴。where: desc。
 
 ## 不算问题的
 

@@ -99,6 +99,21 @@
    "note": "新闻原文截图：去悬浮条、等字体、量关键句的框；自动登记出处"
   },
   {
+   "name": "bgm",
+   "module": "04-assets",
+   "role": "addon",
+   "kind": null,
+   "path": "modules/04-assets/addons/bgm",
+   "adapter": null,
+   "needs": [
+    "ffmpeg",
+    "ffprobe"
+   ],
+   "version": "1.0.0",
+   "checked": "2026-12-01",
+   "note": "配乐：按稿子定情绪和长度，从 Mixkit、incompetech 找授权清楚的曲子，登记授权和署名，截到片长"
+  },
+  {
    "name": "publish-check",
    "module": "07-compliance",
    "role": "main",

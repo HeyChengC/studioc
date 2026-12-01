@@ -24,6 +24,7 @@ RULES = [
     ('AI 相关', r'ai\s*生成|ai\s*配音|数字人|声音克隆|换脸|aigc', '用了 AI 就要声明（G1）'),
 ]
 RULES = [(k, re.compile(p, re.I), h) for k, p, h in RULES]
+LIMITED = re.compile(r'(\bNC\b|\bND\b|\bSA\b|非商|禁止演绎|相同方式共享|仅供学习|个人学习)', re.I)
 
 
 def norm(s):
@@ -89,6 +90,7 @@ def main():
                 ctx = n[max(0, m.start() - 12): m.end() + 12].strip()
                 items.append({'where': where, 'ref': ref, 'x_at': at, 'kind': kind, 'matched': m.group(0), 'context': ctx, 'hint': hint})
     if a.stage == 'final':
+        credits = set()
         for it in (rj(os.path.join(proj, '04-assets', 'sources.json')) or {}).get('items') or []:
             if not isinstance(it, dict):
                 continue
@@ -98,6 +100,13 @@ def main():
             if str(it.get('license', 'unknown')).lower() == 'unknown':
                 items.append({'where': 'asset', 'ref': it.get('file'), 'x_at': None, 'kind': '授权不明', 'matched': it.get('id'),
                               'context': it.get('src_url') or '', 'hint': '授权不明，按 warn 提醒（H2、H3、S2）'})
+            elif LIMITED.search(str(it.get('license'))):
+                items.append({'where': 'asset', 'ref': it.get('file'), 'x_at': None, 'kind': '授权受限', 'matched': it.get('license'),
+                              'context': it.get('id') or '', 'hint': '带非商用、禁止改编、相同方式共享或仅供学习，一般不能用（S2）'})
+            if it.get('x_credit') and not it.get('x_unused') and it['x_credit'] not in credits:
+                credits.add(it['x_credit'])
+                items.append({'where': 'desc', 'ref': it.get('file'), 'x_at': None, 'kind': '要署名', 'matched': it.get('id'),
+                              'context': it['x_credit'][:80], 'hint': '发布文案里要有这段署名（S3）'})
     pj = rj(os.path.join(proj, 'project.json')) or {}
     voice = (pj.get('recipe') or {}).get('03-voice')
     out_dir = os.path.join(proj, '07-compliance', 'work')

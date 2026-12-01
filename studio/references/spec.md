@@ -141,6 +141,7 @@
 - `for`：给稿子哪几行用，不确定就空着。
 - `src_url` 必须有：自己做的写 `"self"`，AI 生成的写 `"generated"`。`license` 不知道就写 `"unknown"`，自己的写 `"own"`。授权由使用者负责，studio 只提醒。
 - 字段和现有 `assets/manifest.json` 的 `src_url / license / author` 一致。
+- 要署名的素材（比如 CC BY 的配乐）写 `x_credit`，放署名原文，08 会加到简介末尾。登记了但最后没用上的候选写 `"x_unused": true`，文件留着。
 
 ## 05-edit/
 

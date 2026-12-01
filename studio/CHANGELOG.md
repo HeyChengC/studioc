@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0.6.0（2026-12-01）
+- 03 配音：`api-voice`（正式配音，调语音合成接口，先接豆包；用用户本人声音做的音色；不加 `--yes` 只报句数和字数，问过用户才调；逐字时间用接口返回的字幕时间，没有就用 faster-whisper 对齐）
+- 04 素材：外接 `bgm`（配乐：按稿子定情绪、BPM、长度和起落；从 Mixkit、incompetech 找曲子；登记授权，CC BY 的署名写进 `x_credit`；截到片长、淡入淡出、量响度）
+- 08 publish-fill：sources.json 里要署名的素材（`x_credit`），署名自动加到简介末尾；标了 `x_unused` 的不加
+- 07 publish-check：S2 配乐授权带 NC、ND、SA、仅供学习的按 block；新增 S3 要署名的素材；scan.py 给这两条出线索
+
 ## 0.5.0（2026-12-01）
 - 03 配音：`temp-voice`（edge-tts 临时配音，逐字时间直接取，念法和写法自动对齐）、`host-polish`（真人口播精修：缩停顿、逐字对齐，口头语和重复只给建议、确认后才剪）
 - 04 素材：主 skill `cn-sourcing`（国内直连来源表，新闻、B站、公告三个搜索入口，PDF 渲页，授权判断）；外接 `footage`（实拍视频截段、联系表、切点、抽帧）、`news-snap`（新闻原文截图、关键句的框）。下载的东西都自动登记进 sources.json

@@ -78,6 +78,10 @@ def job_for(proj, plat, pj):
     title, desc, tags = pp.get('title') or title, pp.get('desc') or meta.get('desc') or '', pp.get('tags') or meta.get('tags') or []
     if not title:
         sys.exit('06-cover/meta.json 里没有标题')
+    for c in dict.fromkeys(x.get('x_credit') for x in (rj(os.path.join(proj, '04-assets', 'sources.json')) or {}).get('items', [])
+                           if not x.get('x_unused')):
+        if c and c.strip() not in desc:       # 要署名的素材（CC BY 配乐等），署名加到简介末尾
+            desc = (desc.rstrip() + '\n\n' if desc.strip() else '') + c.strip()
     covers = [c for c in [chosen.get('cover')] + (meta.get('covers') or []) if c]
     port = next((c for c in covers if '9x16' in c), None)
     land = next((c for c in covers if '9x16' not in c), None)
