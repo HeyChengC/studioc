@@ -67,9 +67,15 @@ def ensure(account='default', url='about:blank', proxy=None):
     kw = {'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
     if os.name == 'nt':
         kw['creationflags'] = 0x00000008 | 0x00000200   # 和这个脚本脱钩：脚本结束，窗口留着
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        si.wShowWindow = 4                               # SW_SHOWNOACTIVATE：窗口开出来，但不抢用户手上的焦点
+        kw['startupinfo'] = si
     else:
         kw['start_new_session'] = True
-    args = [find_browser(), '--user-data-dir=' + d, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check']
+    args = [find_browser(), '--user-data-dir=' + d, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
+            '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+            '--disable-background-timer-throttling']     # 窗口在后面、被挡住时页面照常跑，不用切到前台
     proxy = proxy or os.environ.get('STUDIO_BROWSER_PROXY') or 'none'
     if proxy == 'none':
         args.append('--no-proxy-server')

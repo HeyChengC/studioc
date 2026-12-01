@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """08 待发布：把成片、封面、标题、简介、话题和 AI 声明放进各平台的发布页，停在发布前，由用户自己点发布。
 
-  python fill.py <项目> [--platforms douyin,xiaohongshu] [--account default] [--ai auto|yes|no] [--wait-login 180] [--no-open]
+  python fill.py <项目> [--platforms douyin,xiaohongshu] [--account default] [--ai auto|yes|no] [--wait-login 180] [--open]
   python fill.py --login douyin [--account default] [--wait-login 300]      # 第一次用：打开专用窗口让用户扫码登录
 
 - 抖音、B站、视频号：自动填（scripts/ 里有这个平台的模块才自动，没有就手动交接）。用专用浏览器窗口，用户自己扫码登录。
@@ -9,6 +9,7 @@
 - X：用用户自己的浏览器（已经登录的那个）交接。文字当先，正文写在 06-cover/meta.json 的 per_platform.x.text；
   打开的发帖框里已经带好正文，正文也复制到剪贴板，资源管理器里选中成片，用户拖进去、检查、自己点发帖。
 不点发布，不存草稿，不定时。遇到验证码、短信、实名验证就停，交给用户。
+不抢前台：手动交接默认只写文案，用户说现在就发，才加 --open 打开发布页和文件夹；自动填只在专用窗口里做，不把窗口切到前面。
 退出码：0 全部填好或交接好；3 要用户登录或验证；1 有错误。
 """
 import argparse, datetime, importlib, json, os, re, subprocess, sys, urllib.parse, webbrowser
@@ -162,7 +163,7 @@ def copy_text(path):
         return False
 
 
-def handoff(proj, plat, job, ai, why, no_open):
+def handoff(proj, plat, job, ai, why, open_):
     info, work = PLAT[plat], os.path.join(proj, '08-publish', 'work')
     os.makedirs(work, exist_ok=True)
     md = os.path.join(work, '%s_文案.md' % plat)
@@ -183,8 +184,10 @@ def handoff(proj, plat, job, ai, why, no_open):
     if plat == 'x':
         txt = os.path.join(work, 'x_正文.txt')
         open(txt, 'w', encoding='utf-8').write(job['desc'])
-        todo = ['在你自己的浏览器里检查发帖框里的正文（%s 里也有一份）' % rel(proj, txt), '把成片拖进发帖框，等视频处理完']
-    if not no_open:
+        todo = [('在你自己的浏览器里检查发帖框里的正文（%s 里也有一份）' if open_ else
+                 '正文在 %s。要发的时候加 --open，会在你自己的浏览器里打开带好正文的发帖框') % rel(proj, txt),
+                '把成片拖进发帖框，等视频处理完']
+    if open_:
         page = info['page']
         if plat == 'x':                   # X 的发帖链接能直接带上正文，打开就是填好字的发帖框
             page = 'https://x.com/intent/post?text=' + urllib.parse.quote(job['desc'])
@@ -233,7 +236,6 @@ def login(plat, account, seconds):
             page = ctx.new_page()
             page.goto(mod.UPLOAD, wait_until='domcontentloaded', timeout=90000)
             page.wait_for_timeout(2500)
-        page.bring_to_front()
         ok = mod.wait_login(page, seconds, print)
     print('%s已登录（登录状态在 %s）' % (PLAT[plat]['name'], d) if ok else '还没登录：在窗口里登录，登好了再跑一次')
     return 0 if ok else 3
@@ -244,7 +246,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('proj', nargs='?'); ap.add_argument('--platforms'); ap.add_argument('--account', default='default')
     ap.add_argument('--ai', choices=['auto', 'yes', 'no'], default='auto'); ap.add_argument('--wait-login', type=int, default=180)
-    ap.add_argument('--no-open', action='store_true'); ap.add_argument('--login')
+    ap.add_argument('--open', action='store_true', help='手动交接时打开发布页和文件夹（会弹到前台）')
+    ap.add_argument('--no-open', action='store_true', help='旧参数，现在默认就不打开'); ap.add_argument('--login')
     a = ap.parse_args()
     if a.login:
         return login(ALIAS.get(a.login, a.login), a.account, a.wait_login)
@@ -286,7 +289,7 @@ def main():
     for p in plats:
         job, info = dict(jobs[p], ai=ai), PLAT[p]
         if not auto(p):
-            st, todo, md = handoff(proj, p, job, ai, why, a.no_open)
+            st, todo, md = handoff(proj, p, job, ai, why, a.open and not a.no_open)
             write(proj, p, job, st, todo, ai, why, page=info['page'], md=md)
             print('%s：手动交接，文案在 08-publish/work/%s_文案.md。%s' % (info['name'], p, '；'.join(todo[1:]) if p == 'x' else ''))
             continue
@@ -294,7 +297,7 @@ def main():
         mod = importlib.import_module(info['mod'])
         with sync_playwright() as pw:
             ctx, _ = connect(pw, a.account, p)
-            page = ctx.new_page()
+            page = next((pg for pg in ctx.pages if mod.HOST in pg.url), None) or ctx.new_page()   # 接着用开着的标签页
             try:
                 st, todo = mod.fill(page, job, a.wait_login, lambda m: print('%s：%s' % (info['name'], m)))
             except Exception as e:
