@@ -58,7 +58,10 @@ def rel(proj, p):
 
 
 def gate(proj):
-    """07 发布前那次检查要做过，而且没有没改完的 block"""
+    """07 发布前那次检查要做过、没有没改完的 block，且 03 不能还是临时占位配音"""
+    w = rj(os.path.join(proj, '03-voice', 'words.json')) or {}
+    if isinstance(w.get('x_tts'), dict) and w['x_tts'].get('temp'):
+        sys.exit('03-voice 还是临时占位配音（x_tts.temp=true），不能发布（铁规矩 9）：先回 03 换正式配音并重出成片')
     iss = rj(os.path.join(proj, '07-compliance', 'issues.json'))
     if not isinstance(iss, dict) or iss.get('stage') != 'final':
         sys.exit('先跑 07 发布前那次检查（issues.json 的 stage 要是 final）')
@@ -83,6 +86,50 @@ def ai_needed(proj, iss, mode):
     return bool(why), '；'.join(why) or '没发现 AI 生成的内容'
 
 
+def _cover_orient(c):
+    low = os.path.basename(c).lower()
+    if re.search(r'(^|[_-])(9x16|3x4|vertical|portrait)([_.-]|$)', low):
+        return 'portrait'
+    if re.search(r'(^|[_-])(16x9|4x3|landscape|horiz)([_.-]|$)', low):
+        return 'landscape'
+    return None
+
+
+def _cover_stem(c):
+    base = os.path.splitext(os.path.basename(c))[0]
+    return re.sub(r'[_-](9x16|3x4|16x9|4x3|vertical|portrait|landscape|horiz)$', '', base, flags=re.I)
+
+
+def pick_covers(proj, meta, vertical):
+    ab = lambda c: os.path.normpath(os.path.join(proj, c)) if isinstance(c, str) and c and os.path.exists(os.path.join(proj, c)) else None
+    chosen = meta.get('chosen') if isinstance(meta.get('chosen'), dict) else {}
+    cmap = chosen.get('covers') if isinstance(chosen.get('covers'), dict) else {}
+    if cmap:
+        port = ab(cmap.get('9:16') or cmap.get('3:4') or cmap.get('portrait'))
+        land = ab(cmap.get('16:9') or cmap.get('4:3') or cmap.get('landscape'))
+        return port, land
+    all_covers = [c for c in (meta.get('covers') or []) if isinstance(c, str) and c]
+    cc = chosen.get('cover') if isinstance(chosen.get('cover'), str) else None
+    if cc:
+        stem = _cover_stem(cc)
+        pool = [cc] + [c for c in all_covers if c != cc and _cover_stem(c) == stem]
+    else:
+        pool = all_covers
+    port = next((c for c in pool if _cover_orient(c) == 'portrait'), None)
+    land = next((c for c in pool if _cover_orient(c) == 'landscape'), None)
+    untyped = [c for c in pool if _cover_orient(c) is None]
+    if untyped:
+        if vertical and not port:
+            port = untyped[0]
+        elif not vertical and not land:
+            land = untyped[0]
+        elif not port:
+            port = untyped[0]
+        elif not land:
+            land = untyped[0]
+    return ab(port), ab(land)
+
+
 def job_for(proj, plat, pj):
     meta = rj(os.path.join(proj, '06-cover', 'meta.json')) or {}
     vertical = (pj.get('format') or {}).get('aspect') == '9:16'
@@ -91,8 +138,15 @@ def job_for(proj, plat, pj):
     if not video:
         sys.exit('缺成片 05-edit/film.mp4')
     titles, chosen = meta.get('titles') or [], meta.get('chosen') or {}
-    ti = chosen.get('title', 0)
-    title = titles[ti] if isinstance(ti, int) and ti < len(titles) else (ti if isinstance(ti, str) else (titles[0] if titles else ''))
+    ti = chosen.get('title', 0) if isinstance(chosen, dict) else 0
+    if isinstance(ti, int):
+        if titles and not (0 <= ti < len(titles)):
+            sys.exit('06-cover/meta.json 的 chosen.title 下标 %d 越界（共 %d 个标题）' % (ti, len(titles)))
+        title = titles[ti] if titles else ''
+    elif isinstance(ti, str):
+        title = ti
+    else:
+        title = titles[0] if titles else ''
     pp = (meta.get('per_platform') or {}).get(plat) or {}
     title, desc, tags = pp.get('title') or title, pp.get('desc') or meta.get('desc') or '', pp.get('tags') or meta.get('tags') or []
     credits = [c.strip() for c in dict.fromkeys(x.get('x_credit') for x in (rj(os.path.join(proj, '04-assets', 'sources.json')) or {}).get('items', [])
@@ -111,13 +165,7 @@ def job_for(proj, plat, pj):
         credits = []
     if not title:
         sys.exit('06-cover/meta.json 里没有标题')
-    covers = [c for c in [chosen.get('cover')] + (meta.get('covers') or []) if c]
-    port = next((c for c in covers if '9x16' in c), None)
-    land = next((c for c in covers if '9x16' not in c), None)
-    ab = lambda c: os.path.normpath(os.path.join(proj, c)) if c and os.path.exists(os.path.join(proj, c)) else None
-    port, land = ab(port), ab(land)
-    if vertical and not port:          # 竖屏片只有一张封面：当竖封面用
-        port, land = land, None
+    port, land = pick_covers(proj, meta, vertical)
     job = {'video': os.path.normpath(video), 'title': title.strip(), 'desc': desc.strip(), 'tags': [str(t).lstrip('#') for t in tags],
            'cover_portrait': port, 'cover_landscape': land, 'credits': credits}
     for k, v in pp.items():               # per_platform 里的其他键（B站的分区、X 的 long 等）原样交给平台模块
@@ -257,13 +305,15 @@ def main():
     pj = rj(os.path.join(proj, 'project.json')) or {}
     rec = (pj.get('recipe') or {}).get('08-publish')
     if a.platforms:
-        want = a.platforms.split(',')
-    elif isinstance(rec, list) and all(ALIAS.get(x, x) in PLAT for x in rec):
+        want = [x for x in a.platforms.split(',') if x.strip()]
+    elif isinstance(pj.get('platforms'), list) and pj['platforms']:
+        want = pj['platforms']
+    elif isinstance(rec, list) and rec and all(ALIAS.get(str(x).strip(), str(x).strip()) in PLAT for x in rec):
         want = rec
-    elif isinstance(rec, dict) and isinstance(rec.get('platforms'), list):
+    elif isinstance(rec, dict) and isinstance(rec.get('platforms'), list) and rec['platforms']:
         want = rec['platforms']
     else:
-        want = ['douyin']
+        sys.exit('没指定要发哪些平台：请加 --platforms douyin,bilibili，或先用 studio.py format <项目> --platforms … 写进 project.json')
     plats = [ALIAS.get(p.strip(), p.strip()) for p in want]
     bad = [p for p in plats if p not in PLAT]
     if bad:

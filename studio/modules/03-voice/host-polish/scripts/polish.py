@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
-"""真人口播精修：00-input/host/ 里的口播 → 03-voice/host.mp4、voice.wav、words.json。
+"""真人口播与真人录音精修：00-input/host/（视频）或 00-input/audio/（纯音频） → 03-voice/voice.wav、words.json（视频加 host.mp4）。
 
-  python polish.py <项目> [--video 口播.mp4] [--max-pause 0.6] [--keep-pause 0.3] [--no-cut] [--apply-cuts]
+  python polish.py <项目> [--video 口播或音频] [--max-pause 0.6] [--keep-pause 0.3] [--no-cut] [--apply-cuts] [--re-asr]
 
-1. faster-whisper 逐词识别。模型名读环境变量 WHISPER_MODEL，默认 large-v3；有显卡用显卡。
-2. 超过 max-pause 的停顿缩到 keep-pause，首尾空白只留一点；画面和声音一起剪。
+1. faster-whisper 逐词识别（若 02-script/work/asr.json 已对同一原件识别过则直接复用）。模型名读环境变量 WHISPER_MODEL，默认 large-v3；有显卡用显卡。
+2. 超过 max-pause 的停顿缩到 keep-pause，首尾空白只留一点；视频时画面和声音一起剪，纯音频时只剪声音。
 3. 口头语、重复说的句子只列建议，写进 03-voice/work/cuts.json。用户确认后把那一条的 apply 改成 true，再加 --apply-cuts 才剪。
 4. 剪完把识别出的字逐字对到 02-script/script.json。字幕用稿子的写法，同音字识别错了不影响时刻。
 
@@ -14,6 +14,8 @@ import argparse, difflib, glob, json, os, subprocess, sys
 
 PUN = set('，。？！、；：,.?!;:“”"‘’「」『』（）()《》【】…—- 　')
 FILLER = set('嗯呃啊额哦唔')
+VID_EXT = ('.mp4', '.mov', '.mkv', '.m4v', '.webm')
+AUD_EXT = ('.wav', '.mp3', '.m4a', '.aac', '.flac', '.ogg')
 
 
 def run(cmd):
@@ -91,13 +93,42 @@ def spans_of(words, dur, max_pause, keep, cuts):
     return [(round(x, 3), round(y, 3)) for x, y in spans if y - x > 0.05]
 
 
-def render(src, spans, out):
+def render_video(src, spans, out):
     fc = ''.join('[0:v]trim=%.3f:%.3f,setpts=PTS-STARTPTS[v%d];[0:a]atrim=%.3f:%.3f,asetpts=PTS-STARTPTS,'
                  'afade=t=in:d=0.01,afade=t=out:st=%.3f:d=0.01[a%d];' % (x, y, i, x, y, max(0, y - x - 0.01), i)
                  for i, (x, y) in enumerate(spans))
     fc += ''.join('[v%d][a%d]' % (i, i) for i in range(len(spans))) + 'concat=n=%d:v=1:a=1[v][a]' % len(spans)
     run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-filter_complex', fc, '-map', '[v]', '-map', '[a]',
          '-c:v', 'libx264', '-crf', '18', '-preset', 'medium', '-c:a', 'aac', '-b:a', '192k', out])
+
+
+def render_audio(src, spans, out):
+    fc = ''.join('[0:a]atrim=%.3f:%.3f,asetpts=PTS-STARTPTS,'
+                 'afade=t=in:d=0.01,afade=t=out:st=%.3f:d=0.01[a%d];' % (x, y, max(0, y - x - 0.01), i)
+                 for i, (x, y) in enumerate(spans))
+    fc += ''.join('[a%d]' % i for i in range(len(spans))) + 'concat=n=%d:v=0:a=1[a]' % len(spans)
+    run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-filter_complex', fc, '-map', '[a]',
+         '-ac', '1', '-ar', '48000', '-sample_fmt', 's16', out])
+
+
+def has_video_stream(src):
+    out = run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', src]).strip()
+    return bool(out)
+
+
+def cached_asr(proj, src):
+    st = os.stat(src)
+    for rel_p in (('03-voice', 'work', 'asr.json'), ('02-script', 'work', 'asr.json')):
+        p = os.path.join(proj, *rel_p)
+        if not os.path.exists(p):
+            continue
+        try:
+            d = json.load(open(p, encoding='utf-8'))
+            if d.get('size') == st.st_size and d.get('mtime') == int(st.st_mtime) and d.get('words'):
+                return d['words'], str(d.get('device') or 'cache') + '(复用)'
+        except (OSError, ValueError):
+            pass
+    return None, None
 
 
 def align(text, spoken, t0, t1):
@@ -135,18 +166,33 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('proj'); ap.add_argument('--video'); ap.add_argument('--max-pause', type=float, default=0.6)
     ap.add_argument('--keep-pause', type=float, default=0.3); ap.add_argument('--no-cut', action='store_true')
-    ap.add_argument('--apply-cuts', action='store_true')
+    ap.add_argument('--apply-cuts', action='store_true'); ap.add_argument('--re-asr', action='store_true')
     a = ap.parse_args()
     proj = os.path.abspath(a.proj)
     P = lambda *x: os.path.join(proj, *x)
-    vids = [a.video] if a.video else sorted(f for f in glob.glob(P('00-input', 'host', '*')) if f.lower().endswith(('.mp4', '.mov', '.mkv', '.m4v', '.webm')))
-    if not vids:
-        sys.exit('00-input/host/ 里没有口播视频')
-    src = os.path.abspath(vids[0])
-    lines = json.load(open(P('02-script', 'script.json'), encoding='utf-8'))['lines']
+    if a.video:
+        srcs = [a.video]
+    else:
+        srcs = sorted(f for f in glob.glob(P('00-input', 'host', '*')) if f.lower().endswith(VID_EXT))
+        if not srcs:
+            srcs = sorted(f for f in glob.glob(P('00-input', 'audio', '*')) if f.lower().endswith(AUD_EXT))
+    if not srcs:
+        sys.exit('00-input/host/ 和 00-input/audio/ 里都没有口播视频或录音')
+    src = os.path.abspath(srcs[0])
+    sp = P('02-script', 'script.json')
+    if not os.path.exists(sp):
+        sys.exit('缺 02-script/script.json：先在 02 用 spoken-script/scripts/transcribe.py 转稿并确认')
+    lines = json.load(open(sp, encoding='utf-8'))['lines']
     os.makedirs(P('03-voice', 'work'), exist_ok=True)
     dur = float(run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', src]).strip())
-    words, dev = recognize(src)
+    is_vid = has_video_stream(src)
+    words, dev = (None, None) if a.re_asr else cached_asr(proj, src)
+    if words is None:
+        words, dev = recognize(src)
+        st = os.stat(src)
+        json.dump({'spec': 'studio/1', 'source': os.path.relpath(src, proj).replace('\\', '/'),
+                   'size': st.st_size, 'mtime': int(st.st_mtime), 'device': dev, 'words': words},
+                  open(P('03-voice', 'work', 'asr.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     chars = chars_of(words)
     cp = P('03-voice', 'work', 'cuts.json')
     old = json.load(open(cp, encoding='utf-8')) if os.path.exists(cp) else {}
@@ -156,8 +202,11 @@ def main():
               open(cp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     cuts = [(c['from'], c['to']) for c in sugg if c.get('apply')] if a.apply_cuts else []
     spans = [(0.0, dur)] if a.no_cut else spans_of(words, dur, a.max_pause, a.keep_pause, cuts)
-    render(src, spans, P('03-voice', 'host.mp4'))
-    run(['ffmpeg', '-v', 'error', '-y', '-i', P('03-voice', 'host.mp4'), '-vn', '-ac', '1', '-ar', '48000', P('03-voice', 'voice.wav')])
+    if is_vid:
+        render_video(src, spans, P('03-voice', 'host.mp4'))
+        run(['ffmpeg', '-v', 'error', '-y', '-i', P('03-voice', 'host.mp4'), '-vn', '-ac', '1', '-ar', '48000', P('03-voice', 'voice.wav')])
+    else:
+        render_audio(src, spans, P('03-voice', 'voice.wav'))
     table, acc = [], 0.0
     for x, y in spans:
         table.append((x, y, acc))
@@ -173,13 +222,15 @@ def main():
         tt = [c for c in cs if c[0] not in PUN] or cs
         out.append({'id': l['id'], 'text': l['text'], 'start': tt[0][1], 'end': tt[-1][2], 'chars': cs})
     rate = hit / total if total else 0
-    json.dump({'spec': 'studio/1', 'audio': '03-voice/voice.wav', 'video': '03-voice/host.mp4', 'duration': round(acc, 3),
-               'x_polish': {'max_pause': a.max_pause, 'keep_pause': a.keep_pause, 'removed': round(dur - acc, 2),
-                            'cuts_applied': len(cuts), 'match': round(rate, 3), 'device': dev}, 'lines': out},
-              open(P('03-voice', 'words.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    wj_obj = {'spec': 'studio/1', 'audio': '03-voice/voice.wav', 'duration': round(acc, 3),
+              'x_polish': {'max_pause': a.max_pause, 'keep_pause': a.keep_pause, 'removed': round(dur - acc, 2),
+                           'cuts_applied': len(cuts), 'match': round(rate, 3), 'device': dev}, 'lines': out}
+    if is_vid:
+        wj_obj['video'] = '03-voice/host.mp4'
+    json.dump(wj_obj, open(P('03-voice', 'words.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     for l in out:
         print('%s %6.2f–%6.2f  %s' % (l['id'], l['start'], l['end'], l['text']))
-    print('原片 %.1f 秒 → 精修后 %.1f 秒（剪掉 %.1f 秒，%d 段）；对上 %d/%d 个字（%.0f%%）；建议剪的 %d 处，见 03-voice/work/cuts.json'
+    print('原件 %.1f 秒 → 精修后 %.1f 秒（剪掉 %.1f 秒，%d 段）；对上 %d/%d 个字（%.0f%%）；建议剪的 %d 处，见 03-voice/work/cuts.json'
           % (dur, acc, dur - acc, len(spans), hit, total, rate * 100, len(sugg)))
     if rate < 0.8:
         print('！对上的不到八成：稿子和实际说的话差得多，先对照识别结果改 02-script/script.json')

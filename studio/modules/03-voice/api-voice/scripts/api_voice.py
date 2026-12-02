@@ -326,8 +326,9 @@ def main():
     x = dict(pub, engine=a.provider, align='+'.join(sorted(via)), temp=a.provider == 'fake')
     json.dump({'spec': 'studio/1', 'audio': '03-voice/voice.wav', 'duration': total, 'x_tts': x, 'lines': lines},
               open(os.path.join(proj, '03-voice', 'words.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    bill_note = '（模拟接口，未产生费用）' if a.provider == 'fake' else ('，计费 %d 字' % billed if billed else '')
     print('共 %d 句，%.1f 秒。这次调了接口 %d 次%s。写好了 03-voice/voice.wav 和 words.json'
-          % (len(lines), total, called, '，计费 %d 字' % billed if billed else ''))
+          % (len(lines), total, called, bill_note))
 
 
 if __name__ == '__main__':

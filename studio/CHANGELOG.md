@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 0.6.1（2026-12-02）
+- 08 publish-fill：新增 B站（`bilibili.py`，真账号实测通过）和微信视频号（`channels.py`，无界 shadow DOM 交互核对与模拟测试通过）自动填；X 改为在用户自己的浏览器文字当先交接并补充 `references/x-text.md`；默认不抢前台
+- 07 publish-check：合入 2026-12-01 财经/科技解读、AI 标识与素材权利调研（37 条来源更新至 `2026-12-01`）；`scan.py` 补扫 `meta.json` 顶层 `desc`、稳定币/RWA 与 `x_tts.temp` 占位音色线索
+- 体检 P0/P1 修复：
+  - `project.json` 新增顶层 `platforms`（`studio.py new/format --platforms`），06/07/08 共用；`fill.py` 未指定平台时不再静默默认开抖音
+  - 占位配音（`x_tts.temp: true`）全链路拦截：`prefer` 禁止把 `temp-voice` 设为默认配音，`check 07(final)`、`check 08`、`fill.py` 一律硬拦
+  - 02 `spoken-script` 新增 `scripts/transcribe.py`（从真人口播或纯音频转稿并落盘 `asr.json`），打通 02→03 真人口播/纯音频链路；03 `host-polish` 支持 `00-input/audio/` 纯音频并可复用 02 的 `asr.json`
+  - 04 `news-snap` 修好固定高度 `body`（如新华网）滚动失效；04 四个脚本（`fetch/snap/footage/bgm`）写 `sources.json` 全部加文件锁防并发丢条目；`cn-sourcing` 不再跨模块改 `02-script/facts.md`；`footage` 低分辨率提醒
+  - 08 `fill.py` 修好封面挑选忽略 `chosen.cover`、3:4 封面误当横封面以及 `chosen.title` 越界静默回退
+  - `studio.py`：修 `check 05` 在 `pass: false` 时返回 0、支持「已有成片」路线、修非对象条目崩溃、无 `format.duration` 时改拿配音时长对比；`doctor` 实查 Python Playwright 对应版本 Chromium 并支持 `py:` 版本号与 `--only <skill>`；修 `estimate` 59.6 秒显示 `0 分 00 秒`、`format --duration 0` 清空时长、`set --addons` 保留主 skill、`SKILL.md` 不再自动批量收入外部 `skills/` 目录
+
 ## 0.6.0（2026-12-01）
 - 03 配音：`api-voice`（正式配音，调语音合成接口，先接豆包；用用户本人声音做的音色；不加 `--yes` 只报句数和字数，问过用户才调；逐字时间用接口返回的字幕时间，没有就用 faster-whisper 对齐）
 - 04 素材：外接 `bgm`（配乐：按稿子定情绪、BPM、长度和起落；从 Mixkit、incompetech 找曲子；登记授权，CC BY 的署名写进 `x_credit`；截到片长、淡入淡出、量响度）

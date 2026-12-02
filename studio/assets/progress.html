@@ -21,7 +21,7 @@ li>div{min-width:0}
 img.pv{max-width:min(260px,100%);margin-top:8px;border:1px solid var(--line);display:block}
 h2{font-size:15px;margin:28px 0 8px}
 .q{padding:10px 12px;border-left:3px solid var(--acc);background:#fff;margin-bottom:8px}
-.log{font-size:13px;color:var(--mute)}.log div{padding:3px 0}
+.log{font-size:13px;color:var(--mute)}.log div{padding:3px 0}.log div.bad{color:var(--bad)}
 </style></head>
 <body><main>
 <h1 id="t">studio 进度</h1>
@@ -46,8 +46,11 @@ function render(d){
     return '<li class="'+esc(m.status)+'"><span class="no">'+esc(m.id.slice(0,2))+'</span><div><div class="nm">'+esc(m.name)+'</div><div class="sk">'+sk+'</div>'+(m.note?'<div class="note">'+esc(m.note)+'</div>':'')+bar+pv+'</div><span class="st">'+(ST[m.status]||esc(m.status))+'</span></li>';
   }).join('');
   var qs=d.questions||[];
-  document.getElementById('qw').innerHTML=qs.length?'<h2>等你定</h2>'+qs.map(function(q){return '<div class="q">'+esc(q.ask)+(q.options?'<div class="note">'+q.options.map(esc).join(' / ')+'</div>':'')+'</div>'}).join(''):'';
-  document.getElementById('l').innerHTML=(d.log||[]).slice().reverse().map(function(x){return '<div>'+esc(String(x.t||'').slice(11,16))+' · '+esc(x.module)+' · '+esc(x.text)+'</div>'}).join('');
+  document.getElementById('qw').innerHTML=qs.length?'<h2>等你定</h2>'+qs.map(function(q){
+    var opts=q.options?'<div class="note">'+q.options.map(function(o,i){var def=(q.default===i||q.default===o);return esc(o)+(def?'（默认）':'')}).join(' / ')+'</div>':'';
+    return '<div class="q">'+esc(q.ask)+opts+'</div>';
+  }).join(''):'';
+  document.getElementById('l').innerHTML=(d.log||[]).slice().reverse().map(function(x){return '<div'+(x.ok===false?' class="bad"':'')+'>'+esc(String(x.t||'').slice(11,16))+' · '+esc(x.module)+' · '+esc(x.text)+'</div>'}).join('');
 }
 var cur=null;
 function load(){

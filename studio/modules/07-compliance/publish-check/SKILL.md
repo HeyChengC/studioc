@@ -16,7 +16,7 @@ description: studio 07 合规审核的主 skill，做发布前自查。稿子写
 | script | 02 写完、出片前 | `02-script/script.json`、`02-script/facts.md`、`01-topic/topic.md` |
 | final | 06 做完、发布前 | `05-edit/film.mp4` 和 `shots.md`；`03-voice/words.json`（实际念的话和时刻，不用再识别语音）；`02-script/script.json`（字幕）；`04-assets/sources.json`（素材授权，`src_url` 是 `generated` 的是 AI 生成）；`06-cover/meta.json`（封面、标题、标签、各平台文案） |
 
-平台从 `project.json` 的 recipe 里 08-publish 取。取不到就按抖音、小红书、B站、视频号四个查，在报告里写明。场景默认普通投稿；有商业合作、带货、课程、投放的，按场景加查。
+平台从 `project.json` 的 `platforms` 取（兼容旧 `recipe["08-publish"]` 平台列表）。取不到就按抖音、小红书、B站、视频号四个查，在报告里写明。场景默认普通投稿；有商业合作、带货、课程、投放的，按场景加查。
 
 ## 步骤
 

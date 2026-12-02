@@ -9,23 +9,23 @@ description: studio 03 配音里管真人口播精修的主 skill。用户自己
 
 ## 先要有什么
 
-- `00-input/host/` 里的口播视频：一个机位、不切镜头。
-- `02-script/script.json`：视频里实际说的话。由 02 转稿或整理得来，字幕就用这一份。
+- `00-input/host/` 里的口播视频（一个机位、不切镜头），或者 `00-input/audio/` 里用户自己录的纯音频。
+- `02-script/script.json`：视频或录音里实际说的话。由 02（`spoken-script/scripts/transcribe.py`）转稿并确认得来，字幕就用这一份。
 
 ## 怎么跑
 
 ```
-python <本 skill>/scripts/polish.py <项目> [--max-pause 0.6] [--keep-pause 0.3] [--no-cut] [--apply-cuts]
+python <本 skill>/scripts/polish.py <项目> [--max-pause 0.6] [--keep-pause 0.3] [--no-cut] [--apply-cuts] [--re-asr]
 ```
 
-1. 用 faster-whisper 逐词识别，有显卡用显卡，没有就退回 CPU。模型名读环境变量 `WHISPER_MODEL`，默认 large-v3。
-2. 超过 `--max-pause` 的停顿缩到 `--keep-pause`，开头和结尾只留一点空白。画面和声音一起剪，接口处做 10 毫秒的淡入淡出，避免爆音。`--no-cut` 表示一刀不剪。
+1. 用 faster-whisper 逐词识别（若 02 已经对同一原件生成 `02-script/work/asr.json`，默认直接复用，不再重复跑模型）。有显卡用显卡，没有就退回 CPU。模型名读环境变量 `WHISPER_MODEL`，默认 large-v3。
+2. 超过 `--max-pause` 的停顿缩到 `--keep-pause`，开头和结尾只留一点空白。视频时画面和声音一起剪，纯音频时只剪声音；接口处做 10 毫秒淡入淡出，避免爆音。`--no-cut` 表示一刀不剪。
 3. 口头语（嗯、呃……）和紧挨着说了两遍的句子，只写进 `03-voice/work/cuts.json`。studio 把这份清单给用户看，用户同意哪条，就把那条的 `apply` 改成 `true`，再加 `--apply-cuts` 重跑。
 4. 剪完把识别出的字逐字对到稿子上。字幕用稿子的写法，同音字识别错了也不影响时刻。
 
 ## 交什么
 
-- `03-voice/host.mp4`：精修后的口播，帧率不变。
+- `03-voice/host.mp4`：精修后的口播视频（纯音频原件不出这个文件）。
 - `03-voice/voice.wav`：48k，只有人声。
 - `03-voice/words.json`：spec 格式。`x_polish` 字段记着剪掉了几秒、对上了几成字。
 

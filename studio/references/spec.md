@@ -2,7 +2,7 @@
 
 > 本文件是 studio skill 的 `references/spec.md`，跟着 skill 走。
 > 这份规定每条片的项目文件夹里，每样东西叫什么、放在哪、长什么样。
-> 格式照着现有 skill 已经在用的定（script.json、words.json、timeline.json、manifest.json、shots.md），老 skill 接进来转换最少。
+> 格式照着现有 skill 已经在用的定（script.json、words.json、timeline.json、shots.md），老 skill 接进来转换最少。
 
 ## 总规矩
 
@@ -41,23 +41,25 @@
   "id": "2026-11-27_律师口播",
   "goal": ["film", "cover", "publish"],
   "format": {"aspect": "9:16", "duration": 60},
+  "platforms": ["douyin", "bilibili"],
   "input": [
     {"file": "00-input/host/raw.mp4", "kind": "host", "note": "张律师第一条口播", "at": "2026-11-27T10:02"}
   ],
   "recipe": {
-    "02-script": "口播稿整理",
-    "03-voice": "真人口播精修",
-    "04-assets": "找实拍",
+    "02-script": "spoken-script",
+    "03-voice": "host-polish",
+    "04-assets": {"main": "cn-sourcing", "addons": ["footage", "news-snap", "bgm"]},
     "05-edit": {"main": "wallstreet", "addons": ["sound"]},
-    "06-cover": "代码生成封面",
-    "07-compliance": "敏感词检查",
-    "08-publish": ["douyin", "xiaohongshu"]
+    "06-cover": "cover-pack",
+    "07-compliance": "publish-check",
+    "08-publish": "publish-fill"
   },
   "status": {"03-voice": "done", "04-assets": "doing"}
 }
 ```
 - `studio`：建这个项目时的 studio 版本。
 - `format`：`aspect` 画幅、`duration` 目标时长（秒）。时长由稿子、口播、音频决定的不写 duration，用 `studio.py estimate` 看估算。
+- `platforms`：要发布到哪些平台（`douyin` / `xiaohongshu` / `bilibili` / `channels` / `x`），由 `studio.py new/format --platforms` 写入，06、07、08 共用。
 - `goal`：用户这次要什么。`film` 成片、`cover` 封面标题标签、`publish` 待发布。
 - `input.kind`：`ref` 参考视频、`script` 稿子、`audio` 音频、`host` 真人口播、`other` 其他。
 - `recipe` 里没写的模块表示还没选；不走的模块看 `status` 是不是 skip。整段可以存成配方（`recipes/`）。
@@ -140,12 +142,11 @@
 - `kind`：`image` / `video` / `audio`（音频素材，包括 BGM、音效）。
 - `for`：给稿子哪几行用，不确定就空着。
 - `src_url` 必须有：自己做的写 `"self"`，AI 生成的写 `"generated"`。`license` 不知道就写 `"unknown"`，自己的写 `"own"`。授权由使用者负责，studio 只提醒。
-- 字段和现有 `assets/manifest.json` 的 `src_url / license / author` 一致。
 - 要署名的素材（比如 CC BY 的配乐）写 `x_credit`，放署名原文，08 会加到简介末尾。登记了但最后没用上的候选写 `"x_unused": true`，文件留着。
 
 ## 05-edit/
 
-- **shots.md**：就是现有的导演表模板（`skills\studio-mode\assets\shots-template.md`），一字不改，`check_shots.py` 照用。
+- **shots.md**：分镜表格式见 `references/shots-template.md`，由 `studio.py check <项目> 05` 校验。
 - **film.mp4**：主成片。其他画幅或时长加后缀：`film_9x16.mp4`、`film_30s.mp4`。
 - **review.json**：
 
@@ -165,17 +166,21 @@
 
 ## 06-cover/
 
-- 封面：`cover_1.png`、`cover_2.png`……，横竖版加后缀 `cover_1_9x16.png`。
+- 封面：`cover_1.png`、`cover_2.png`……，横竖版加后缀 `cover_1_9x16.png`、`cover_1_3x4.png`、`cover_1_16x9.png`。
 - **meta.json**：
 
 ```json
 {
   "spec": "studio/1",
-  "covers": ["06-cover/cover_1.png", "06-cover/cover_2.png"],
+  "covers": ["06-cover/cover_1_16x9.png", "06-cover/cover_1_9x16.png"],
   "titles": ["打仗了，黄金为什么反而跌？", "乱世买黄金？这次不灵了"],
+  "desc": "通用简介（可选，07 会扫描，08 各平台没有单独 desc 时使用）",
   "tags": ["黄金", "利率", "财经"],
-  "chosen": {"cover": "06-cover/cover_1.png", "title": 0},
-  "per_platform": {"xiaohongshu": {"title": "…", "tags": ["…"]}}
+  "chosen": {"cover": "06-cover/cover_1_16x9.png", "covers": {"16:9": "06-cover/cover_1_16x9.png", "9:16": "06-cover/cover_1_9x16.png"}, "title": 0},
+  "per_platform": {
+    "xiaohongshu": {"title": "…", "tags": ["…"]},
+    "x": {"text": "文字当先的帖子正文"}
+  }
 }
 ```
 

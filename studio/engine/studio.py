@@ -1,19 +1,19 @@
 # -*- coding: utf-8 -*-
 """studio 的小工具：建项目、收文件、记状态、写日志、检查格式、更新进度页、存配方。只用 Python 标准库。
 
-  python studio.py new <放项目的文件夹> "<题目>" [--goal film,cover,publish] [--aspect 9:16] [--duration 60]
+  python studio.py new <放项目的文件夹> "<题目>" [--goal film,cover,publish] [--aspect 9:16] [--duration 60] [--platforms douyin,bilibili]
   python studio.py add <项目> <文件或文件夹> --kind host|ref|script|audio|other [--note "用户怎么说的"]
   python studio.py set <项目> <模块> todo|doing|done|skip|back [--skill 名] [--addons a,b] [--note 说明] [--progress 0.4]
   python studio.py log <项目> <模块> <skill> [--in 文件 ...] [--out 文件 ...] [--fail] [--note 说明] [--version 1.2.0]
   python studio.py check <项目> [模块 ...] [--deep]
   python studio.py progress <项目>
   python studio.py recipe <项目> "<配方名>"
-  python studio.py ask <项目> <模块> "<问题>" [--options 甲 乙] [--default 0]
+  python studio.py ask <项目> <模块> "<问题>" [--skill 名] [--options 甲 乙] [--default 0]
   python studio.py answer <项目> <问题号> "<答案>"
   python studio.py doctor [--fix] [--only 名 ...]
-  python studio.py prefer [<模块> <skill> [--addons a,b] | --clear <模块>]
+  python studio.py prefer [<模块> [<skill>] [--addons a,b] | --clear <模块>]
   python studio.py estimate <项目>
-  python studio.py format <项目> [--aspect 9:16] [--duration 60]
+  python studio.py format <项目> [--aspect 9:16] [--duration 60] [--platforms douyin,bilibili]
   python studio.py version
 
 模块写全名（05-edit）或只写编号（05）都行。check 不写模块，就查已完成的和已经有产出的模块。
@@ -22,12 +22,16 @@
 import argparse, datetime, json, os, re, sys, time
 
 SPEC = 'studio/1'
-VERSION = '0.6.0'
+VERSION = '0.6.1'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = [('01-topic', '选题'), ('02-script', '写稿'), ('03-voice', '配音'), ('04-assets', '素材'),
            ('05-edit', '剪辑出片'), ('06-cover', '封面·标题·标签'), ('07-compliance', '合规审核'), ('08-publish', '待发布')]
 NAMES = dict(MODULES)
 KINDS = ['host', 'ref', 'script', 'audio', 'other']
+GOALS = ['film', 'cover', 'publish']
+PLATFORMS = {'douyin': 30, 'xiaohongshu': 20, 'bilibili': 80, 'channels': 16, 'x': None}
+PLAT_ALIAS = {'dy': 'douyin', 'xhs': 'xiaohongshu', 'bili': 'bilibili', 'wechat_channels': 'channels',
+              'shipinhao': 'channels', 'twitter': 'x'}
 STATUS = ['todo', 'doing', 'done', 'skip', 'back']
 LEVELS = ['block', 'warn', 'info']
 WHERE = ['script', 'subtitle', 'frame', 'cover', 'title', 'tag', 'audio', 'desc', 'asset']
@@ -69,8 +73,8 @@ class locked:
         self.p = os.path.join(self.d, '.lock')
 
     def __enter__(self):
-        if not os.path.isdir(self.d):
-            raise SystemExit('不是 studio 项目：%s' % self.d)
+        if not os.path.isdir(self.d) or not os.path.isfile(os.path.join(self.d, 'project.json')):
+            raise SystemExit('不是 studio 项目（缺 project.json）：%s' % self.d)
         end = time.time() + 60
         while True:
             try:
@@ -146,8 +150,60 @@ def save(proj, pj):
     wj(P(proj, 'project.json'), pj)
 
 
+def _parse_goal(goal):
+    gs = [g.strip() for g in str(goal or '').split(',') if g.strip()]
+    bad = [g for g in gs if g not in GOALS]
+    if not gs or bad:
+        raise SystemExit('goal 不对：%s（可用：%s）' % ('、'.join(bad) or '空', '、'.join(GOALS)))
+    return list(dict.fromkeys(gs))
+
+
+def _parse_aspect(aspect):
+    s = str(aspect).strip().replace('：', ':').replace('x', ':').replace('×', ':')
+    m = re.fullmatch(r'(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)', s)
+    if not m or float(m.group(1)) <= 0 or float(m.group(2)) <= 0:
+        raise SystemExit('aspect 写法不对：%s（写成 9:16、16:9、3:4、1:1）' % aspect)
+    return '%s:%s' % (m.group(1), m.group(2))
+
+
+def _parse_platforms(plats):
+    ps = [PLAT_ALIAS.get(p.strip().lower(), p.strip().lower()) for p in str(plats or '').split(',') if p.strip()]
+    bad = [p for p in ps if p not in PLATFORMS]
+    if bad:
+        raise SystemExit('不认识的平台：%s（可用：%s）' % ('、'.join(bad), '、'.join(PLATFORMS)))
+    return list(dict.fromkeys(ps))
+
+
+def _reg_skills():
+    reg = rj(os.path.join(ROOT, 'registry.json'), {})
+    return [s for s in (reg.get('skills') or []) if isinstance(s, dict)] if isinstance(reg, dict) else []
+
+
+def _check_skill_reg(m, skill, strict=False):
+    if not skill or skill == 'manual':
+        return
+    sks = _reg_skills()
+    hit = next((s for s in sks if s.get('name') == skill), None)
+    if hit and hit.get('module') != m:
+        raise SystemExit('skill "%s" 属于模块 %s，不属于 %s' % (skill, hit.get('module'), m))
+    if not hit:
+        if strict:
+            avail = [s.get('name') for s in sks if s.get('module') == m]
+            raise SystemExit('registry.json 里没有 "%s"（%s 可用：%s）' % (skill, m, '、'.join(avail) or '暂无'))
+        print('! 注意：registry.json 里没有 "%s"（如属自用或临时标记可忽略）' % skill)
+
+
 # ---------- new / add / set / log ----------
-def cmd_new(parent, title, goal, aspect=None, duration=None):
+def cmd_new(parent, title, goal, aspect=None, duration=None, platforms=None):
+    gs = _parse_goal(goal)
+    fmt = {}
+    if aspect:
+        fmt['aspect'] = _parse_aspect(aspect)
+    if duration is not None:
+        if float(duration) <= 0:
+            raise SystemExit('duration 必须是正数（秒），时长由内容定时不要传 --duration')
+        fmt['duration'] = float(duration)
+    plats = _parse_platforms(platforms) if platforms else None
     os.makedirs(parent, exist_ok=True)
     base = '%s_%s' % (datetime.date.today().isoformat(), safe(title))
     proj, n = os.path.join(parent, base), 2
@@ -158,14 +214,11 @@ def cmd_new(parent, title, goal, aspect=None, duration=None):
     for k, _ in MODULES:
         os.makedirs(P(proj, k), exist_ok=True)
     os.makedirs(P(proj, '05-edit', 'work'), exist_ok=True)
-    fmt = {}
-    if aspect:
-        fmt['aspect'] = aspect
-    if duration:
-        fmt['duration'] = duration
     pj = {'spec': SPEC, 'studio': VERSION, 'id': os.path.basename(proj), 'title': title, 'created': now(),
-          'goal': [g.strip() for g in goal.split(',') if g.strip()], 'format': fmt,
+          'goal': gs, 'format': fmt,
           'input': [], 'recipe': {}, 'status': {k: 'todo' for k, _ in MODULES}, 'live': {}}
+    if plats:
+        pj['platforms'] = plats
     save(proj, pj)
     wj(P(proj, 'questions.json'), [])
     open(P(proj, 'log.jsonl'), 'a', encoding='utf-8').close()
@@ -173,7 +226,7 @@ def cmd_new(parent, title, goal, aspect=None, duration=None):
     if os.path.exists(tpl):
         _copy(tpl, P(proj, 'progress.html'))
     _refresh(proj)
-    print(proj)
+    print(os.path.normpath(proj))
     return 0
 
 
@@ -200,20 +253,34 @@ def _add(proj, src, kind, note=''):
 def _set(proj, m, status, skill=None, addons=None, note=None, progress=None):
     pj = load(proj)
     m = mod(m)
+    old_st = pj['status'].get(m)
     pj['status'][m] = status
     if skill:
-        adds = [a.strip() for a in (addons or '').split(',') if a.strip()]
-        pj['recipe'][m] = {'main': skill, 'addons': adds} if adds else skill
+        _check_skill_reg(m, skill, strict=False)
+    cur = pj['recipe'].get(m)
+    cur_main = cur.get('main') if isinstance(cur, dict) else (cur if isinstance(cur, str) else None)
+    cur_adds = list(cur.get('addons') or []) if isinstance(cur, dict) else []
+    if skill is not None or addons is not None:
+        main_s = skill if skill is not None else cur_main
+        adds = [a.strip() for a in addons.split(',') if a.strip()] if addons is not None else cur_adds
+        if main_s:
+            pj['recipe'][m] = {'main': main_s, 'addons': adds} if adds else main_s
+        elif adds:
+            pj['recipe'][m] = {'main': None, 'addons': adds}
     live = pj['live'].get(m, {})
     t = now()
     if note is not None:
         live['note'] = note
+    elif status == 'done' and old_st == 'doing':
+        live.pop('note', None)
     if progress is not None:
         live['progress'] = max(0.0, min(1.0, float(progress)))
     if status != 'doing':
         live.pop('progress', None)
-    if status == 'doing' and not live.get('started'):
-        live['started'] = t
+    if status == 'doing':
+        if old_st in ('back', 'done') or not live.get('started'):
+            live['started'] = t
+        live.pop('ended', None)
     if status == 'done':
         live['ended'] = t
     live['at'] = t
@@ -238,12 +305,40 @@ def _spec(obj, name, E):
     if obj == 'BAD_JSON':
         E.append('%s 不是合法的 json' % name)
         return False
-    if not isinstance(obj, dict):
+    if obj is None:
         E.append('缺 %s' % name)
+        return False
+    if not isinstance(obj, dict):
+        E.append('%s 顶层要是 JSON 对象' % name)
         return False
     if not str(obj.get('spec', '')).startswith('studio/'):
         E.append('%s 缺 "spec": "%s"' % (name, SPEC))
     return True
+
+
+def _is_temp_voice(proj):
+    w = rj(P(proj, '03-voice', 'words.json'))
+    return isinstance(w, dict) and isinstance(w.get('x_tts'), dict) and bool(w['x_tts'].get('temp'))
+
+
+def _voice_dur(proj):
+    w = rj(P(proj, '03-voice', 'words.json'))
+    if isinstance(w, dict) and isinstance(w.get('duration'), (int, float)) and w['duration'] > 0:
+        return float(w['duration'])
+    return None
+
+
+def _project_platforms(pj):
+    if isinstance(pj.get('platforms'), list):
+        return [PLAT_ALIAS.get(str(p).strip().lower(), str(p).strip().lower()) for p in pj['platforms'] if str(p).strip()]
+    rec = (pj.get('recipe') or {}).get('08-publish')
+    if isinstance(rec, list):
+        ps = [PLAT_ALIAS.get(str(p).strip().lower(), str(p).strip().lower()) for p in rec if str(p).strip()]
+        if ps and all(p in PLATFORMS for p in ps):
+            return ps
+    if isinstance(rec, dict) and isinstance(rec.get('platforms'), list):
+        return [PLAT_ALIAS.get(str(p).strip().lower(), str(p).strip().lower()) for p in rec['platforms'] if str(p).strip()]
+    return []
 
 
 def _exists(proj, f, what, E):
@@ -265,9 +360,19 @@ def c_project(proj, E, W, deep):
     if not _spec(pj, 'project.json', E):
         return
     for it in pj.get('input', []):
-        _exists(proj, it.get('file'), '00-input 登记的文件', E)
+        if isinstance(it, dict):
+            _exists(proj, it.get('file'), '00-input 登记的文件', E)
+    for k, st in (pj.get('status') or {}).items():
+        if st not in STATUS:
+            E.append('project.json 里 %s 的状态不认识：%s' % (k, st))
+    if isinstance(pj.get('platforms'), list):
+        bad = [p for p in pj['platforms'] if PLAT_ALIAS.get(str(p).lower(), str(p).lower()) not in PLATFORMS]
+        if bad:
+            E.append('project.json 的 platforms 里有不认识的平台：%s' % '、'.join(map(str, bad)))
     q = rj(P(proj, 'questions.json'), [])
-    if isinstance(q, list):
+    if q == 'BAD_JSON':
+        E.append('questions.json 不是合法的 json')
+    elif isinstance(q, list):
         n = len([x for x in q if isinstance(x, dict) and x.get('answer') is None])
         if n:
             W.append('questions.json 里还有 %d 个问题没问用户' % n)
@@ -328,12 +433,17 @@ def c_voice(proj, E, W, deep):
     if not isinstance(dur, (int, float)) or dur <= 0:
         E.append('words.json 的 duration 要是正数（秒）')
         dur = None
-    lines = w.get('lines') or []
-    if not lines:
+    lines = w.get('lines')
+    if not isinstance(lines, list) or not lines:
         E.append('words.json 的 lines 是空的')
         return
     prev, two = -1.0, 0
-    for l in lines:
+    valid_lines = []
+    for i, l in enumerate(lines, 1):
+        if not isinstance(l, dict):
+            E.append('words.json 第 %d 行不是对象' % i)
+            continue
+        valid_lines.append(l)
         lid = l.get('id', '?')
         s, e = l.get('start'), l.get('end')
         if not isinstance(s, (int, float)) or not isinstance(e, (int, float)) or e < s:
@@ -348,14 +458,18 @@ def c_voice(proj, E, W, deep):
         if not isinstance(ch, list) or not ch:
             E.append('%s 缺 chars（逐字时间）' % lid)
             continue
-        if any(not (isinstance(c, list) and len(c) >= 2 and isinstance(c[1], (int, float))) for c in ch):
+        bad_ch = any(not (isinstance(c, list) and len(c) >= 2 and isinstance(c[1], (int, float))
+                          and (len(c) < 3 or isinstance(c[2], (int, float)))) for c in ch)
+        if bad_ch:
             E.append('%s 的 chars 要写成 [字, 起, 止]' % lid)
         elif any(len(c) == 2 for c in ch):
             two += 1
     if two:
         W.append('%d 句的 chars 只有起时间，缺止时间' % two)
+    if _is_temp_voice(proj):
+        W.append('03-voice 还是临时占位配音（temp: true），交片和发布前必须换成正式配音')
     ids = _script_ids(proj)
-    if ids is not None and [l.get('id') for l in lines] != ids:
+    if ids is not None and len(valid_lines) == len(lines) and [l.get('id') for l in valid_lines] != ids:
         E.append('words.json 的句子 id 和 script.json 对不上（数量或顺序不同）')
 
 
@@ -367,9 +481,17 @@ def c_assets(proj, E, W, deep):
     if not isinstance(items, list):
         E.append('sources.json 缺 items')
         return
-    unk = []
-    for it in items:
+    unk, seen = [], set()
+    script_ids = set(_script_ids(proj) or [])
+    for i, it in enumerate(items, 1):
+        if not isinstance(it, dict):
+            E.append('sources.json 第 %d 条不是对象' % i)
+            continue
         iid = it.get('id') or it.get('file') or '?'
+        if it.get('id'):
+            if it['id'] in seen:
+                E.append('sources.json 的素材 id 重复：%s' % it['id'])
+            seen.add(it['id'])
         _exists(proj, it.get('file'), '素材 %s' % iid, E)
         if it.get('kind') not in ('image', 'video', 'audio'):
             E.append('素材 %s 的 kind 要是 image / video / audio' % iid)
@@ -377,6 +499,10 @@ def c_assets(proj, E, W, deep):
             E.append('素材 %s 缺出处 src_url（自己做的写 self，AI 生成的写 generated）' % iid)
         if not it.get('license') or it.get('license') == 'unknown':
             unk.append(str(iid))
+        if script_ids and isinstance(it.get('for'), list):
+            bad_for = [x for x in it['for'] if x not in script_ids]
+            if bad_for:
+                W.append('素材 %s 的 for 指向了 script.json 里没有的句子：%s' % (iid, '、'.join(map(str, bad_for))))
     if unk:
         W.append('%d 个素材授权未知（%s%s），提醒用户自己确认' % (len(unk), '、'.join(unk[:5]), '…' if len(unk) > 5 else ''))
 
@@ -424,9 +550,9 @@ def c_shots(proj, E, W):
                 miss.append(fld)
         if miss:
             E.append('镜 %s 没填：%s' % (n, '、'.join(miss)))
-    dur = (load(proj).get('format') or {}).get('duration')
+    dur = (load(proj).get('format') or {}).get('duration') or _voice_dur(proj)
     if dur and abs(prev_end - float(dur)) > max(3, 0.1 * float(dur)):
-        W.append('分镜总长 %.1f 秒，和要的 %s 秒差得多' % (prev_end, dur))
+        W.append('分镜总长 %.1f 秒，和目标/配音时长 %.1f 秒差得多' % (prev_end, float(dur)))
 
 
 def _run(cmd):
@@ -463,9 +589,9 @@ def _deep_film(proj, film, E, W):
                 E.append('成片画幅 %sx%s，和要的 %s 不一样' % (w, h, asp))
         except ValueError:
             pass
-    want = fmt.get('duration')
+    want = fmt.get('duration') or _voice_dur(proj)
     if want and abs(dur - float(want)) > max(3, 0.1 * float(want)):
-        W.append('成片 %.1f 秒，和要的 %s 秒差得多' % (dur, want))
+        W.append('成片 %.1f 秒，和目标/配音时长 %.1f 秒差得多' % (dur, float(want)))
     if au:
         r = _run(['ffmpeg', '-nostdin', '-hide_banner', '-i', film, '-af', 'ebur128=peak=true', '-f', 'null', '-'])
         m = re.findall(r'I:\s*(-?[\d.]+) LUFS', r.stderr)
@@ -482,9 +608,25 @@ def _deep_film(proj, film, E, W):
         W.append('成片里有 %d 段超过 0.5 秒的黑屏，看一眼是不是故意的' % n)
 
 
+def _is_prebuilt_film(proj):
+    """已有成片路线（modules.md：00-input/other/ 里给了现成 mp4，拷成 film.mp4，从 06 开始）"""
+    pj = load(proj)
+    rec = pj.get('recipe', {}).get('05-edit')
+    if rec not in (None, 'existing', 'prebuilt'):
+        return False
+    has_other_vid = any(it.get('kind') == 'other' and str(it.get('file', '')).lower().endswith(('.mp4', '.mov', '.mkv', '.webm', '.m4v'))
+                        for it in pj.get('input', []) if isinstance(it, dict))
+    return has_other_vid and not os.path.exists(P(proj, '05-edit', 'shots.md')) and not os.path.exists(P(proj, '05-edit', 'review.json'))
+
+
 def c_edit(proj, E, W, deep):
-    c_shots(proj, E, W)
     film = P(proj, '05-edit', 'film.mp4')
+    if os.path.exists(film) and _is_prebuilt_film(proj):
+        W.append('已有成片路线：跳过 shots.md 和 review.json 检查')
+        if deep:
+            _deep_film(proj, film, E, W)
+        return
+    c_shots(proj, E, W)
     if not os.path.exists(film):
         E.append('缺成片 05-edit/film.mp4')
     r = rj(P(proj, '05-edit', 'review.json'))
@@ -494,7 +636,7 @@ def c_edit(proj, E, W, deep):
         if not isinstance(r.get('pass'), bool):
             E.append('review.json 要写 pass: true / false')
         elif r.get('pass') is False:
-            W.append('审片没过：%d 条问题，按 back_to 退回' % len(r.get('issues') or []))
+            E.append('审片没过（pass: false）：%d 条问题，按 back_to 退回改完再过' % len(r.get('issues') or []))
     if deep and os.path.exists(film):
         _deep_film(proj, film, E, W)
 
@@ -503,17 +645,49 @@ def c_cover(proj, E, W, deep):
     m = rj(P(proj, '06-cover', 'meta.json'))
     if not _spec(m, '06-cover/meta.json', E):
         return
-    covers = m.get('covers') or []
-    if not covers:
-        E.append('meta.json 里没有封面')
+    covers = m.get('covers')
+    if not isinstance(covers, list) or not covers:
+        E.append('meta.json 的 covers 要是非空列表')
+        covers = []
     for c in covers:
-        _exists(proj, c, '封面', E)
-    if not m.get('titles'):
-        E.append('meta.json 里没有标题')
+        if not isinstance(c, str):
+            E.append('meta.json 的 covers 里有非路径项：%r' % (c,))
+        else:
+            _exists(proj, c, '封面', E)
+    titles = m.get('titles')
+    if not isinstance(titles, list) or not titles:
+        E.append('meta.json 的 titles 要是非空列表')
+        titles = []
     if not m.get('tags'):
         W.append('meta.json 里没有标签')
-    if not m.get('chosen'):
+    chosen = m.get('chosen')
+    if not isinstance(chosen, dict) or not chosen:
         W.append('用户还没挑封面和标题（chosen）')
+    else:
+        ti = chosen.get('title')
+        if isinstance(ti, int) and not (0 <= ti < len(titles)):
+            E.append('chosen.title 下标 %d 越界（共 %d 个标题）' % (ti, len(titles)))
+        cc = chosen.get('cover')
+        if isinstance(cc, str) and covers and cc not in covers:
+            W.append('chosen.cover (%s) 不在 covers 列表里' % cc)
+        if isinstance(chosen.get('covers'), dict):
+            for ak, ap in chosen['covers'].items():
+                _exists(proj, ap, 'chosen.covers[%s]' % ak, E)
+    pj = load(proj)
+    plats = _project_platforms(pj)
+    pp = m.get('per_platform') if isinstance(m.get('per_platform'), dict) else {}
+    ti = chosen.get('title', 0) if isinstance(chosen, dict) else 0
+    base_title = titles[ti] if isinstance(ti, int) and 0 <= ti < len(titles) else (ti if isinstance(ti, str) else (titles[0] if titles else ''))
+    for p in plats:
+        pinfo = pp.get(p) if isinstance(pp.get(p), dict) else {}
+        if p == 'x':
+            if not str(pinfo.get('text') or '').strip():
+                W.append('目标平台含 X，但 per_platform.x.text 还没写正文')
+            continue
+        cap = PLATFORMS.get(p)
+        pt = str(pinfo.get('title') or base_title or '')
+        if cap and len(pt) > cap:
+            W.append('%s 标题 %d 字超过上限 %d 字，在 per_platform.%s.title 写短一点' % (p, len(pt), cap, p))
 
 
 def c_comp(proj, E, W, deep):
@@ -538,6 +712,8 @@ def c_comp(proj, E, W, deep):
                 E.append('合规问题"%s"没写怎么改（fix）' % tag)
             if it.get('back_to') not in mods:
                 E.append('合规问题"%s"的 back_to 要写退回哪个模块（比如 02-script）' % tag)
+    if c.get('stage') == 'final' and _is_temp_voice(proj):
+        E.append('03-voice 仍是临时占位配音（x_tts.temp=true），不能通过发布前合规，先回 03 换正式配音')
     if not os.path.exists(P(proj, '07-compliance', 'report.md')):
         W.append('缺 07-compliance/report.md（给用户看的报告）')
     blk = [it for it in items if it.get('level') == 'block']
@@ -545,10 +721,15 @@ def c_comp(proj, E, W, deep):
         E.append('有 %d 处会发不出去，按 back_to 退回去改' % len(blk))
     wn = [it for it in items if it.get('level') == 'warn']
     if wn:
-        W.append('有 %d 处可能限流，告诉用户由他定' % len(wn))
+        W.append('有 %d 处提醒或待复核（可能限流、待核事实等），告诉用户由他定' % len(wn))
 
 
 def c_publish(proj, E, W, deep):
+    if _is_temp_voice(proj):
+        E.append('03-voice 仍是临时占位配音（x_tts.temp=true），禁止进入发布（铁规矩 9），先换正式配音重出')
+    iss = rj(P(proj, '07-compliance', 'issues.json'))
+    if not isinstance(iss, dict) or iss.get('stage') != 'final':
+        E.append('发布前还没做 07 最终检查（issues.json 的 stage 要是 final）')
     d = P(proj, '08-publish')
     fs = sorted(f for f in os.listdir(d) if f.endswith('.json')) if os.path.isdir(d) else []
     if not fs:
@@ -567,6 +748,8 @@ def c_publish(proj, E, W, deep):
             _exists(proj, o.get('cover'), '%s 的 cover' % f, E)
         if o.get('status') not in ('filled', 'ready', 'published'):
             E.append('%s 的 status 要是 filled、ready 或 published' % f)
+        if o.get('status') == 'published' and not o.get('url'):
+            W.append('%s 标了 published 但还没回填 url' % f)
         if o.get('status') in ('filled', 'ready') and o.get('x_todo'):
             W.append('%s 还有 %d 项要用户自己补：%s' % (f, len(o['x_todo']), '；'.join(o['x_todo'])[:120]))
 
@@ -672,9 +855,15 @@ def cmd_recipe(proj, name):
     d = os.path.join(ROOT, 'recipes')
     os.makedirs(d, exist_ok=True)
     p = os.path.join(d, safe(name) + '.json')
-    wj(p, {'spec': SPEC, 'name': name, 'goal': pj.get('goal'), 'format': pj.get('format'),
+    fmt = dict(pj.get('format') or {})
+    if any(it.get('kind') in ('host', 'audio', 'script') for it in pj.get('input', []) if isinstance(it, dict)):
+        fmt.pop('duration', None)
+    obj = {'spec': SPEC, 'name': name, 'goal': pj.get('goal'), 'format': fmt,
            'recipe': pj['recipe'], 'skip': [k for k, _ in MODULES if pj['status'].get(k) == 'skip'],
-           'from': pj.get('id'), 'saved': now()})
+           'from': pj.get('id'), 'saved': now()}
+    if pj.get('platforms'):
+        obj['platforms'] = pj['platforms']
+    wj(p, obj)
     print(p)
     return 0
 
@@ -701,16 +890,19 @@ def cmd_progress(proj):
 
 
 # ---------- 问题：skill 交回给 studio，studio 一次问用户 ----------
-def cmd_ask(proj, m, question, options=None, default=None):
+def cmd_ask(proj, m, question, options=None, default=None, skill=None):
     with locked(proj):
         load(proj)
         q = rj(P(proj, 'questions.json'), [])
+        if q == 'BAD_JSON':
+            raise SystemExit('questions.json 已损坏，请先修复再 ask（不覆盖原文件）')
         q = q if isinstance(q, list) else []
         nums = [int(x['id'][1:]) for x in q if isinstance(x, dict) and re.match(r'^q\d+$', str(x.get('id', '')))]
         qid = 'q%d' % (max(nums + [0]) + 1)
         if isinstance(default, str) and default.isdigit():
             default = int(default)
-        q.append({'id': qid, 'from': mod(m), 'ask': question, 'options': options or None,
+        frm = '%s/%s' % (mod(m), skill) if skill else mod(m)
+        q.append({'id': qid, 'from': frm, 'ask': question, 'options': options or None,
                   'default': default, 'answer': None, 'at': now()})
         wj(P(proj, 'questions.json'), q)
         _refresh(proj)
@@ -721,6 +913,8 @@ def cmd_ask(proj, m, question, options=None, default=None):
 def cmd_answer(proj, qid, ans):
     with locked(proj):
         q = rj(P(proj, 'questions.json'), [])
+        if q == 'BAD_JSON':
+            raise SystemExit('questions.json 已损坏，请先修复')
         hit = [x for x in (q if isinstance(q, list) else []) if isinstance(x, dict) and x.get('id') == qid]
         if not hit:
             raise SystemExit('没有这个问题：%s' % qid)
@@ -799,7 +993,26 @@ def _font_dirs():
     return [_abs(d) for d in ds if d]
 
 
-def _chromium_ok():
+def _py_ver(pkg):
+    import importlib.metadata
+    for cand in (pkg, pkg.replace('_', '-'), pkg.replace('-', '_')):
+        try:
+            return importlib.metadata.version(cand)
+        except importlib.metadata.PackageNotFoundError:
+            pass
+    return None
+
+
+def _chromium_ok(node_dir=None):
+    """核对 Chromium：没有 Node package.json 时查 Python 版 Playwright 自己要的那一版；否则查 ms-playwright 目录。"""
+    is_node = bool(node_dir and os.path.isfile(os.path.join(node_dir, 'package.json')))
+    if not is_node and _has_py('playwright'):
+        code, out = _out([_py(), '-c',
+                          'from playwright.sync_api import sync_playwright; import os; '
+                          'p=sync_playwright().start(); e=p.chromium.executable_path; p.stop(); '
+                          'print(e if e and os.path.exists(e) else "")'], timeout=20)
+        exe = out.strip().splitlines()[-1].strip() if code == 0 and out.strip() else ''
+        return bool(exe and os.path.exists(exe)), exe or 'Python Playwright 缺对应版本 Chromium'
     ds = []
     if os.environ.get('PLAYWRIGHT_BROWSERS_PATH'):
         ds.append(os.environ['PLAYWRIGHT_BROWSERS_PATH'])
@@ -811,8 +1024,8 @@ def _chromium_ok():
         ds.append(os.path.expanduser('~/.cache/ms-playwright'))
     for d in ds:
         if os.path.isdir(d) and any(n.startswith('chromium') for n in os.listdir(d)):
-            return True
-    return False
+            return True, d
+    return False, 'ms-playwright 里没有 chromium'
 
 
 def _need_list():
@@ -844,10 +1057,29 @@ def _check_need(n):
         have = tuple(sys.version_info[:2])
         r.update(ok=have >= want, detail='Python %d.%d' % have, hint='要 Python %d.%d 以上：https://registry.npmmirror.com/-/binary/python/' % want)
     elif n.startswith('py:'):
-        name, pipname = (n[3:].split('=', 1) + [None])[:2]
-        pipname = pipname or name
-        r.update(ok=_has_py(name), detail=name,
-                 fix=[('pip 装 %s（华为云镜像）' % pipname, [_py(), '-m', 'pip', 'install', '-i', MIRROR_PIP, pipname], None, None)])
+        body = n[3:]
+        modpart, pippart = (body.split('=', 1) + [None])[:2]
+        if '>=' in modpart and pippart is None:
+            name, want_s = modpart.split('>=', 1)
+            pip_spec, pip_pkg = body, name
+        elif pippart and '>=' in pippart:
+            name = modpart
+            pip_pkg, want_s = pippart.split('>=', 1)
+            pip_spec = pippart
+        else:
+            name, want_s = modpart, None
+            pip_pkg = pippart or name
+            pip_spec = pip_pkg
+        ok = _has_py(name)
+        det = name
+        if ok and want_s:
+            ver_s = _py_ver(pip_pkg) or _py_ver(name)
+            have_v, want_v = _vnum(ver_s), _vnum(want_s)
+            det = '%s %s' % (name, ver_s or '?')
+            if have_v and want_v:
+                ok = have_v >= want_v
+        r.update(ok=ok, detail=det,
+                 fix=[('pip 装 %s（华为云镜像）' % pip_spec, [_py(), '-m', 'pip', 'install', '-i', MIRROR_PIP, pip_spec], None, None)])
     elif n.startswith('npm:'):
         d = _abs(n[4:])
         r.update(ok=os.path.isdir(os.path.join(d, 'node_modules')), detail=d)
@@ -856,10 +1088,16 @@ def _check_need(n):
         else:
             r['hint'] = '这个文件夹里没有 package.json：%s' % d
     elif n.startswith('chromium'):
-        d = _abs(n.split(':', 1)[1]) if ':' in n else ROOT
-        r.update(ok=_chromium_ok(), detail='Playwright Chromium',
-                 fix=[('装 Chromium（npmmirror）', ['npx', '-y', 'playwright', 'install', 'chromium'],
-                       d if os.path.isdir(d) else ROOT, {'PLAYWRIGHT_DOWNLOAD_HOST': MIRROR_PW, 'npm_config_registry': MIRROR_NPM})])
+        d = _abs(n.split(':', 1)[1]) if ':' in n else None
+        is_node = bool(d and os.path.isfile(os.path.join(d, 'package.json')))
+        ok, det = _chromium_ok(d)
+        if is_node:
+            fix = [('装 Chromium（npmmirror）', ['npx', '-y', 'playwright', 'install', 'chromium'],
+                    d, {'PLAYWRIGHT_DOWNLOAD_HOST': MIRROR_PW, 'npm_config_registry': MIRROR_NPM})]
+        else:
+            fix = [('Python Playwright 装 Chromium（npmmirror）', [_py(), '-m', 'playwright', 'install', 'chromium'],
+                    ROOT, {'PLAYWRIGHT_DOWNLOAD_HOST': MIRROR_PW})]
+        r.update(ok=ok, detail=det or 'Playwright Chromium', fix=fix)
     elif n.startswith('font:'):
         key = n[5:].lower()
         hit = None
@@ -897,7 +1135,9 @@ def _check_need(n):
 def cmd_doctor(fix=False, only=None):
     needs = _need_list()
     if only:
-        needs = [x for x in needs if any(o in x['need'] for o in only)]
+        needs = [x for x in needs if any(o in x['need'] or o in x['for'] for o in only)]
+        if not needs:
+            raise SystemExit('没有匹配到依赖或 skill：%s' % '、'.join(only))
     missing = []
     for it in needs:
         n = it['need']
@@ -928,7 +1168,8 @@ def cmd_doctor(fix=False, only=None):
             print('      装过了还是找不到：命令行工具装完常要重开终端或 agent 才认得到')
         elif r.get('fix') and not fix:
             print('      能自动装：python studio.py doctor --fix')
-    wj(os.path.join(ROOT, 'env.json'), {'spec': SPEC, 'studio': VERSION, 'checked': now(), 'ok': not missing, 'missing': missing})
+    if not only:
+        wj(os.path.join(ROOT, 'env.json'), {'spec': SPEC, 'studio': VERSION, 'checked': now(), 'ok': not missing, 'missing': missing})
     print('结果：' + ('环境齐了' if not missing else '缺 %d 样' % len(missing)))
     return 0 if not missing else 1
 
@@ -942,19 +1183,41 @@ def cmd_prefer(m=None, skill=None, addons=None, clear=None):
     ch = cfg.setdefault('choices', {})
     if clear:
         ch.pop(mod(clear), None)
+        cfg['choices_at'] = now()
         wj(p, cfg)
         return 0
+    sks = _reg_skills()
     if m is None:
         for k, name in MODULES:
             v = ch.get(k)
             if isinstance(v, dict):
-                v = v.get('main', '') + ''.join(' + ' + a for a in v.get('addons') or [])
-            print('%s %s：%s' % (k, name, v or '（还没确认，第一次要问）'))
+                v = (v.get('main') or '（每条片问风格）') + ''.join(' + ' + a for a in v.get('addons') or [])
+            if not v:
+                mains = [s.get('name') for s in sks if s.get('module') == k and s.get('role') != 'addon']
+                if not mains:
+                    v = '（本模块还没有接入 skill）'
+                elif len(mains) == 1:
+                    v = '（仅 1 个：%s，直接用）' % mains[0]
+                else:
+                    v = '（还没确认，第一次要问：%s）' % ' / '.join(mains)
+            print('%s %s：%s' % (k, name, v))
         return 0
-    if not skill:
-        raise SystemExit('要写 skill 名：prefer <模块> <skill>')
+    m = mod(m)
     adds = [a.strip() for a in (addons or '').split(',') if a.strip()]
-    ch[mod(m)] = {'main': skill, 'addons': adds} if adds else skill
+    if not skill and not adds:
+        raise SystemExit('要写 skill 名或 --addons：prefer <模块> <skill> [--addons a,b]')
+    if m == '03-voice' and skill == 'temp-voice':
+        raise SystemExit('temp-voice 是临时占位音色，不记成默认配音；正式默认请设 api-voice 或 host-polish')
+    if skill:
+        _check_skill_reg(m, skill, strict=True)
+    for a in adds:
+        _check_skill_reg(m, a, strict=True)
+    if skill:
+        ch[m] = {'main': skill, 'addons': adds} if adds else skill
+    else:
+        cur = ch.get(m)
+        cur_main = cur.get('main') if isinstance(cur, dict) else (cur if isinstance(cur, str) else None)
+        ch[m] = {'main': cur_main, 'addons': adds}
     cfg['choices_at'] = now()
     wj(p, cfg)
     return 0
@@ -1014,6 +1277,11 @@ def estimate(proj):
                 pass
     if n:
         return round(n / CPS, 1), '稿子原件 %d 字，按每秒 %.1f 字估' % (n, CPS)
+    ds = [_media_dur(P(proj, it['file'])) for it in pj['input']
+          if isinstance(it, dict) and it.get('kind') == 'other' and str(it.get('file', '')).lower().endswith(MEDIA_EXT)]
+    ds = [d for d in ds if d]
+    if ds:
+        return round(sum(ds), 1), '已有视频原件时长（%d 个文件）' % len(ds)
     return None, '没有稿子、口播或音频，估不了'
 
 
@@ -1022,20 +1290,33 @@ def cmd_estimate(proj):
     if sec is None:
         print('估不了：%s' % why)
         return 1
-    print('约 %d 秒（%d 分 %02d 秒）· %s' % (round(sec), int(sec) // 60, int(round(sec)) % 60, why))
+    tot = int(round(sec))
+    print('约 %d 秒（%d 分 %02d 秒）· %s' % (tot, tot // 60, tot % 60, why))
     return 0
 
 
-def cmd_format(proj, aspect=None, duration=None):
+def cmd_format(proj, aspect=None, duration=None, platforms=None):
     with locked(proj):
         pj = load(proj)
         if aspect:
-            pj['format']['aspect'] = aspect
-        if duration:
-            pj['format']['duration'] = float(duration)
+            pj['format']['aspect'] = _parse_aspect(aspect)
+        if duration is not None:
+            if float(duration) <= 0:
+                pj['format'].pop('duration', None)
+            else:
+                pj['format']['duration'] = float(duration)
+        if platforms is not None:
+            ps = _parse_platforms(platforms)
+            if ps:
+                pj['platforms'] = ps
+            else:
+                pj.pop('platforms', None)
         save(proj, pj)
         _refresh(proj)
-    print(json.dumps(pj['format'], ensure_ascii=False))
+    out = dict(pj['format'])
+    if pj.get('platforms'):
+        out['platforms'] = pj['platforms']
+    print(json.dumps(out, ensure_ascii=False))
     return 0
 
 
@@ -1048,6 +1329,7 @@ def main(argv=None):
     sp = ap.add_subparsers(dest='cmd')
     p = sp.add_parser('new'); p.add_argument('parent'); p.add_argument('title')
     p.add_argument('--goal', default='film,cover,publish'); p.add_argument('--aspect'); p.add_argument('--duration', type=float)
+    p.add_argument('--platforms')
     p = sp.add_parser('add'); p.add_argument('proj'); p.add_argument('src')
     p.add_argument('--kind', required=True, choices=KINDS); p.add_argument('--note', default='')
     p = sp.add_parser('set'); p.add_argument('proj'); p.add_argument('module'); p.add_argument('status', choices=STATUS)
@@ -1059,17 +1341,18 @@ def main(argv=None):
     p = sp.add_parser('progress'); p.add_argument('proj')
     p = sp.add_parser('recipe'); p.add_argument('proj'); p.add_argument('name')
     p = sp.add_parser('ask'); p.add_argument('proj'); p.add_argument('module'); p.add_argument('question')
-    p.add_argument('--options', nargs='*'); p.add_argument('--default')
+    p.add_argument('--skill'); p.add_argument('--options', nargs='*'); p.add_argument('--default')
     p = sp.add_parser('answer'); p.add_argument('proj'); p.add_argument('qid'); p.add_argument('answer')
     p = sp.add_parser('doctor'); p.add_argument('--fix', action='store_true'); p.add_argument('--only', nargs='*')
     p = sp.add_parser('prefer'); p.add_argument('module', nargs='?'); p.add_argument('skill', nargs='?')
     p.add_argument('--addons'); p.add_argument('--clear')
     p = sp.add_parser('estimate'); p.add_argument('proj')
     p = sp.add_parser('format'); p.add_argument('proj'); p.add_argument('--aspect'); p.add_argument('--duration', type=float)
+    p.add_argument('--platforms')
     sp.add_parser('version')
     a = ap.parse_args(argv)
     if a.cmd == 'new':
-        return cmd_new(a.parent, a.title, a.goal, a.aspect, a.duration)
+        return cmd_new(a.parent, a.title, a.goal, a.aspect, a.duration, a.platforms)
     if a.cmd == 'add':
         return cmd_add(a.proj, a.src, a.kind, a.note)
     if a.cmd == 'set':
@@ -1083,7 +1366,7 @@ def main(argv=None):
     if a.cmd == 'recipe':
         return cmd_recipe(a.proj, a.name)
     if a.cmd == 'ask':
-        return cmd_ask(a.proj, a.module, a.question, a.options, a.default)
+        return cmd_ask(a.proj, a.module, a.question, a.options, a.default, a.skill)
     if a.cmd == 'answer':
         return cmd_answer(a.proj, a.qid, a.answer)
     if a.cmd == 'doctor':
@@ -1093,7 +1376,7 @@ def main(argv=None):
     if a.cmd == 'estimate':
         return cmd_estimate(a.proj)
     if a.cmd == 'format':
-        return cmd_format(a.proj, a.aspect, a.duration)
+        return cmd_format(a.proj, a.aspect, a.duration, a.platforms)
     if a.cmd == 'version':
         print(VERSION)
         return 0

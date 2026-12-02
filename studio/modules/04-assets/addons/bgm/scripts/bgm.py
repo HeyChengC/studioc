@@ -35,8 +35,10 @@ def rj(p, default=None):
 
 def wj(p, o):
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    json.dump(o, open(p + '.tmp', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    os.replace(p + '.tmp', p)
+    tmp = '%s.%d.%x.tmp' % (p, os.getpid(), int(time.time() * 1e6))
+    with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(o, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, p)
 
 
 def fetch(url, timeout=60, show=False):
@@ -95,11 +97,38 @@ def rel(proj, p):
 
 
 def register(proj, item):
-    p = os.path.join(proj, '04-assets', 'sources.json')
-    S = rj(p) or {'spec': 'studio/1', 'items': []}
-    S.setdefault('spec', 'studio/1')
-    S['items'] = [x for x in S.setdefault('items', []) if x.get('id') != item['id']] + [item]
-    wj(p, S)
+    d = os.path.join(proj, '04-assets')
+    os.makedirs(d, exist_ok=True)
+    p = os.path.join(d, 'sources.json')
+    lk = os.path.join(d, '.sources.lock')
+    end = time.time() + 30
+    while True:
+        try:
+            with open(lk, 'x', encoding='utf-8') as f:
+                f.write(str(os.getpid()))
+            break
+        except FileExistsError:
+            try:
+                if time.time() - os.path.getmtime(lk) > 60:
+                    os.remove(lk)
+                    continue
+            except OSError:
+                continue
+            if time.time() > end:
+                sys.exit('sources.json 锁等待超时：%s' % lk)
+            time.sleep(0.05)
+    try:
+        S = rj(p) or {'spec': 'studio/1', 'items': []}
+        if not isinstance(S, dict):
+            S = {'spec': 'studio/1', 'items': []}
+        S.setdefault('spec', 'studio/1')
+        S['items'] = [x for x in S.setdefault('items', []) if isinstance(x, dict) and x.get('id') != item['id']] + [item]
+        wj(p, S)
+    finally:
+        try:
+            os.remove(lk)
+        except OSError:
+            pass
 
 
 def fors(s):

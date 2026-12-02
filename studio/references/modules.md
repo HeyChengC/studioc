@@ -5,7 +5,7 @@
 | 01-topic | 选题 | `topic.md` | 热点追踪、对标拆解、选题库 | — |
 | 02-script | 写稿 | `script.json` | 口播稿整理、口播转稿、故事稿 | 去 AI 味、事实核查、口播流畅度、开头 |
 | 03-voice | 配音 | `voice.wav` + `words.json`（真人口播加 `host.mp4`） | AI 配音（一种音色一个）、真人口播精修、基础修饰 | — |
-| 04-assets | 素材 | 素材文件 + `sources.json` | 找实拍、找图、找配乐 | — |
+| 04-assets | 素材 | 素材文件 + `sources.json` | 国内找素材（`cn-sourcing`） | 实拍视频（`footage`）、新闻截图（`news-snap`）、配乐（`bgm`） |
 | 05-edit | 剪辑出片 | `shots.md`、`film.mp4`、`review.json` | 风格 skill | 音效（sound） |
 | 06-cover | 封面·标题·标签 | `cover_*.png`、`meta.json` | 代码生成封面、GPT 生成封面、标题标签 | — |
 | 07-compliance | 合规审核 | `issues.json` | 敏感词、平台规则检查 | — |

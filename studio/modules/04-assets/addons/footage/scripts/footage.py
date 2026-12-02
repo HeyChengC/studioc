@@ -11,7 +11,7 @@
 get 只下要用的那一段，下到 04-assets/video/（--audio 时是 04-assets/audio/），并往 04-assets/sources.json 登记出处。
 默认搜 B站（国内能直连）；--site yt 搜 YouTube，要能访问外网。依赖：yt-dlp、ffmpeg、ffprobe。
 """
-import argparse, datetime, json, os, re, subprocess, sys
+import argparse, datetime, json, os, re, subprocess, sys, time
 
 
 def ytdlp():
@@ -36,17 +36,44 @@ def safe(s):
 
 
 def register(proj, item):
-    p = os.path.join(proj, '04-assets', 'sources.json')
+    d = os.path.join(proj, '04-assets')
+    os.makedirs(d, exist_ok=True)
+    p = os.path.join(d, 'sources.json')
+    lk = os.path.join(d, '.sources.lock')
+    end = time.time() + 30
+    while True:
+        try:
+            with open(lk, 'x', encoding='utf-8') as f:
+                f.write(str(os.getpid()))
+            break
+        except FileExistsError:
+            try:
+                if time.time() - os.path.getmtime(lk) > 60:
+                    os.remove(lk)
+                    continue
+            except OSError:
+                continue
+            if time.time() > end:
+                sys.exit('sources.json 锁等待超时：%s' % lk)
+            time.sleep(0.05)
     try:
-        S = json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        S = {'spec': 'studio/1', 'items': []}
-    S.setdefault('spec', 'studio/1')
-    items = [x for x in S.setdefault('items', []) if x.get('id') != item['id']]
-    S['items'] = items + [item]
-    tmp = p + '.tmp'
-    json.dump(S, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    os.replace(tmp, p)
+        try:
+            S = json.load(open(p, encoding='utf-8'))
+        except (OSError, ValueError):
+            S = {'spec': 'studio/1', 'items': []}
+        if not isinstance(S, dict):
+            S = {'spec': 'studio/1', 'items': []}
+        S.setdefault('spec', 'studio/1')
+        S['items'] = [x for x in S.setdefault('items', []) if isinstance(x, dict) and x.get('id') != item['id']] + [item]
+        tmp = '%s.%d.%x.tmp' % (p, os.getpid(), int(time.time() * 1e6))
+        with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(S, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, p)
+    finally:
+        try:
+            os.remove(lk)
+        except OSError:
+            pass
 
 
 def bili_search(query, n):
@@ -104,6 +131,14 @@ def cmd_get(a):
                     'src_url': a.url, 'license': 'unknown', 'author': uploader,
                     'note': '《%s》，截取 %s，%s 下载' % (title, seg, datetime.date.today().isoformat())})
     print('%s（%.1f 秒）← %s｜%s' % (rel, ffdur(path), uploader, title))
+    if not a.audio:
+        try:
+            wh = subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+                                          '-show_entries', 'stream=width,height', '-of', 'csv=p=0', path], text=True).strip().split(',')
+            if len(wh) == 2 and min(int(wh[0]), int(wh[1])) < 720:
+                print('！分辨率只有 %sx%s（未登录 B站常只给低清），1080p 全屏用会糊，建议放小窗或换高清源' % (wh[0], wh[1]))
+        except Exception:
+            pass
     print('已登记进 04-assets/sources.json，授权写的是 unknown，07 会提醒')
 
 

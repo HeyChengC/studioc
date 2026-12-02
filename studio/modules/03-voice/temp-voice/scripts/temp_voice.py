@@ -135,8 +135,10 @@ def main():
     with wave.open(out, 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(bytes(pcm))
     total = round(len(pcm) / 2 / SR, 3)
+    eff_voice = S.get('x_voice') or a.voice
+    eff_rate = S.get('x_rate') or a.rate
     json.dump({'spec': 'studio/1', 'audio': '03-voice/voice.wav', 'duration': total,
-               'x_tts': {'engine': 'edge-tts', 'voice': a.voice, 'rate': a.rate, 'temp': True}, 'lines': lines},
+               'x_tts': {'engine': 'edge-tts', 'voice': eff_voice, 'rate': eff_rate, 'temp': True}, 'lines': lines},
               open(os.path.join(proj, '03-voice', 'words.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print('共 %d 句，%.1f 秒。写好了 03-voice/voice.wav 和 words.json（临时配音，交片前换正式配音）' % (len(lines), total))
 

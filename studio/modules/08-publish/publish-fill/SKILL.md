@@ -27,7 +27,7 @@ python <本 skill>/scripts/fill.py <项目> [--platforms douyin,xiaohongshu] [--
 
 不抢前台：手动交接默认只写文案，不开页面。用户说"现在就发"，再加 `--open` 打开发布页和文件夹。自动填在专用窗口里做，窗口不切到前面，用户空了再去看。
 
-平台默认从 project.json 的 recipe（08-publish）里取，取不到就只做抖音。
+平台优先从 `--platforms` 或 `project.json` 的 `platforms` 字段取（兼容旧 `recipe["08-publish"]` 平台列表）；没写会停下来提示指定平台，不再静默默认开抖音。
 
 | 平台 | 做法 | 停在哪 |
 |---|---|---|

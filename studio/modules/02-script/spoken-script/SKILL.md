@@ -13,6 +13,7 @@ description: studio 02 写稿的主 skill。按账号的风格档案写短视频
 |---|---|
 | 只有题目或材料（`01-topic/topic.md`、`00-input/other/`） | 写稿 |
 | 用户给了稿子（`00-input/script/`） | 整理：不改原意，只改错别字和断句，列出改了哪里 |
+| 用户给了真人口播或录好的音频（`00-input/host/`、`00-input/audio/`） | 口播转稿：先跑 `python <本 skill>/scripts/transcribe.py <项目>`（只处理用户本人或拿到授权的声音），把识别结果校对错别字和断句、不改原意，列出改了哪些字后交 `script.json` |
 | 用户对上一版提了意见 | 只改受影响的句子，其余原样，id 不变 |
 
 再读三样：

@@ -8,16 +8,42 @@
 输出 04-assets/news/<名字>.png（1600×1000 视口，2 倍像素）和 04-assets/news/news.json，并登记进 04-assets/sources.json。
 依赖 Python 版 Playwright（pip install playwright；python -m playwright install chromium）。没装 Chromium 时改用本机的 Edge 或 Chrome。
 """
-import argparse, datetime, json, os, re, sys
+import argparse, datetime, json, os, re, sys, time
 from urllib.parse import urlparse
 
-STRIP = """() => { for (const e of document.querySelectorAll('body *')) { const cs = getComputedStyle(e);
-  if ((cs.position === 'fixed' || cs.position === 'sticky') && e.getBoundingClientRect().height > 40) e.remove(); }
-  document.documentElement.style.overflow = 'auto'; document.body.style.overflow = 'auto'; document.body.style.filter = 'none'; }"""
-SCROLL = """([o, to]) => { let el = document.querySelector('h1');
-  if (to) { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
-    while ((n = w.nextNode())) if (n.textContent.includes(to)) { el = n.parentElement; break; } }
-  if (el) window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + scrollY - o)); }"""
+STRIP = """() => {
+  for (const e of document.querySelectorAll('body *')) {
+    const cs = getComputedStyle(e);
+    if ((cs.position === 'fixed' || cs.position === 'sticky') && e.getBoundingClientRect().height > 40) e.remove();
+  }
+  document.documentElement.style.height = 'auto';
+  document.documentElement.style.overflowY = 'auto';
+  document.body.style.height = 'auto';
+  document.body.style.maxHeight = 'none';
+  document.body.style.overflowY = 'visible';
+  document.body.style.filter = 'none';
+}"""
+SCROLL = """([o, to]) => {
+  let el = document.querySelector('h1');
+  let found = !to;
+  if (to) {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) {
+      if (n.textContent.includes(to)) { el = n.parentElement; found = true; break; }
+    }
+  }
+  if (!el) return {found, scrolled: false, top: null};
+  const y0 = el.getBoundingClientRect().top + window.scrollY;
+  window.scrollTo(0, Math.max(0, y0 - o));
+  let top = el.getBoundingClientRect().top;
+  if (top > window.innerHeight - 80 || top < 0) {
+    el.scrollIntoView({block: 'start'});
+    window.scrollBy(0, -o);
+    top = el.getBoundingClientRect().top;
+  }
+  return {found, scrolled: true, top: Math.round(top)};
+}"""
 MEASURE = """words => { const h = document.querySelector('h1'); const hr = h ? h.getBoundingClientRect() : null; const hits = [];
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
   while ((n = w.nextNode())) for (const k of words) { const i = n.textContent.indexOf(k); if (i < 0) continue;
@@ -25,9 +51,13 @@ MEASURE = """words => { const h = document.querySelector('h1'); const hr = h ? h
     if (bb.width > 0 && bb.top > 0 && bb.top < innerHeight)
       hits.push({k, tag: n.parentElement.tagName, rects: [...r.getClientRects()].map(q => [q.left, q.top, q.width, q.height].map(v => Math.round(v * 10) / 10))}); }
   return {h1: hr ? [hr.left, hr.top, hr.width, hr.height].map(Math.round) : null, h1text: h ? h.innerText.trim() : '', hits}; }"""
-SITES = {'news.cn': '新华网', 'xinhuanet.com': '新华网', 'people.com.cn': '人民网', 'cctv.com': '央视网', 'yicai.com': '第一财经',
-         'jiemian.com': '界面新闻', 'ithome.com': 'IT之家', 'thepaper.cn': '澎湃新闻', 'caixin.com': '财新', 'sina.com.cn': '新浪',
-         '163.com': '网易', 'qq.com': '腾讯网', 'gov.cn': '中国政府网', 'pbc.gov.cn': '中国人民银行', 'csrc.gov.cn': '证监会'}
+SITES = {'news.cn': '新华网', 'xinhuanet.com': '新华网', 'xinhua.org': '新华网', 'people.com.cn': '人民网', 'cctv.com': '央视网',
+         'chinanews.com.cn': '中新网', 'chinanews.com': '中新网', 'gmw.cn': '光明网', 'ce.cn': '中国经济网',
+         'yicai.com': '第一财经', 'jiemian.com': '界面新闻', 'ithome.com': 'IT之家', 'thepaper.cn': '澎湃新闻',
+         'caixin.com': '财新', 'cnstock.com': '上海证券报', 'stcn.com': '证券时报', 'cls.cn': '财联社', '21jingji.com': '21世纪经济报道',
+         'sina.com.cn': '新浪', '163.com': '网易', 'qq.com': '腾讯网',
+         'gov.cn': '中国政府网', 'pbc.gov.cn': '中国人民银行', 'csrc.gov.cn': '证监会', 'stats.gov.cn': '国家统计局',
+         'mof.gov.cn': '财政部', 'ndrc.gov.cn': '国家发改委'}
 
 
 def site_name(url):
@@ -45,15 +75,44 @@ def launch(pw):
 
 
 def register(proj, item):
-    p = os.path.join(proj, '04-assets', 'sources.json')
+    d = os.path.join(proj, '04-assets')
+    os.makedirs(d, exist_ok=True)
+    p = os.path.join(d, 'sources.json')
+    lk = os.path.join(d, '.sources.lock')
+    end = time.time() + 30
+    while True:
+        try:
+            with open(lk, 'x', encoding='utf-8') as f:
+                f.write(str(os.getpid()))
+            break
+        except FileExistsError:
+            try:
+                if time.time() - os.path.getmtime(lk) > 60:
+                    os.remove(lk)
+                    continue
+            except OSError:
+                continue
+            if time.time() > end:
+                sys.exit('sources.json 锁等待超时：%s' % lk)
+            time.sleep(0.05)
     try:
-        S = json.load(open(p, encoding='utf-8'))
-    except (OSError, ValueError):
-        S = {'spec': 'studio/1', 'items': []}
-    S.setdefault('spec', 'studio/1')
-    S['items'] = [x for x in S.setdefault('items', []) if x.get('id') != item['id']] + [item]
-    json.dump(S, open(p + '.tmp', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    os.replace(p + '.tmp', p)
+        try:
+            S = json.load(open(p, encoding='utf-8'))
+        except (OSError, ValueError):
+            S = {'spec': 'studio/1', 'items': []}
+        if not isinstance(S, dict):
+            S = {'spec': 'studio/1', 'items': []}
+        S.setdefault('spec', 'studio/1')
+        S['items'] = [x for x in S.setdefault('items', []) if isinstance(x, dict) and x.get('id') != item['id']] + [item]
+        tmp = '%s.%d.%x.tmp' % (p, os.getpid(), int(time.time() * 1e6))
+        with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
+            json.dump(S, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, p)
+    finally:
+        try:
+            os.remove(lk)
+        except OSError:
+            pass
 
 
 def main():
@@ -85,7 +144,7 @@ def main():
             except Exception:
                 pass
             p.wait_for_timeout(600)
-        p.evaluate(SCROLL, [a.off, a.to])
+        sc = p.evaluate(SCROLL, [a.off, a.to])
         p.evaluate('() => document.fonts.ready')
         p.wait_for_timeout(1200)
         try:
@@ -99,14 +158,18 @@ def main():
     meta_p = os.path.join(out_dir, 'news.json')
     meta = json.load(open(meta_p, encoding='utf-8')) if os.path.exists(meta_p) else {'spec': 'studio/1'}
     meta[name] = {'file': '04-assets/news/%s.png' % name, 'url': a.url, 'title': title, 'scale': 2, 'viewport': [1600, 1000], **info}
-    json.dump(meta, open(meta_p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    tmp_m = '%s.%d.%x.tmp' % (meta_p, os.getpid(), int(time.time() * 1e6))
+    with open(tmp_m, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(meta, f, ensure_ascii=False, indent=1)
+    os.replace(tmp_m, meta_p)
     register(proj, {'id': name, 'file': '04-assets/news/%s.png' % name, 'kind': 'image', 'for': [x for x in a.for_.split(',') if x],
                     'src_url': a.url, 'license': 'unknown', 'author': site_name(a.url),
                     'note': '新闻原文截图《%s》，%s 截取' % ((info.get('h1text') or title)[:40], datetime.date.today().isoformat())})
     blocked = re.search(r'验证|captcha|访问受限|access denied|404', title + info.get('h1text', ''), re.I)
     missing = [k for k in a.find if k not in {h['k'] for h in info['hits']}]
-    print('%s %s｜%s｜关键句命中 %d 处%s' % (name, '【可能被拦了，看截图】' if blocked else '', (info.get('h1text') or title)[:60],
-                                     len(info['hits']), '；这屏里没找到：' + '、'.join(missing) if missing else ''))
+    to_note = '；页面里没找到定位句 --to' if (a.to and not (sc or {}).get('found')) else ''
+    print('%s %s｜%s｜关键句命中 %d 处%s%s' % (name, '【可能被拦了，看截图】' if blocked else '', (info.get('h1text') or title)[:60],
+                                       len(info['hits']), '；这屏里没找到：' + '、'.join(missing) if missing else '', to_note))
     print('截图 04-assets/news/%s.png，框坐标在 news.json（网页 CSS 像素，图是 2 倍）；已登记进 sources.json' % name)
 
 
