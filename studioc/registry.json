@@ -171,6 +171,21 @@
    "note": "法律简报风 9:16 竖屏剪辑出片：粗宋网格、物理语义动画（财产切割/闯关分流/纸面亲笔书写与涂改/多页见证签核/时间轴）与真实 CC0 拟音，真人口播与纯配音双模式"
   },
   {
+   "name": "sound",
+   "module": "05-edit",
+   "role": "addon",
+   "kind": null,
+   "path": "modules/05-edit/addons/sound",
+   "adapter": "adapters/sound.md",
+   "needs": [
+    "ffmpeg",
+    "ffprobe"
+   ],
+   "version": "1.0.0",
+   "checked": "2026-12-02",
+   "note": "真录音效外接（github:vibe-motion/sound）：按下载量、评分、录音设备描述与 CC0/BY 许可从 Freesound 检索下载实录拟音；配套 adapters/sound.md + sound.py 自动转 48k WAV 并登记 sources.json"
+  },
+  {
    "name": "publish-check",
    "module": "07-compliance",
    "role": "main",

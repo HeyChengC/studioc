@@ -16,6 +16,13 @@ Studio C 最核心的模块。原则是：**随风格变的装进风格 skill，
 | **怎么接风格** | 别人的风格不用按 Studio C 重写，总包在 [`adapters/`](../../adapters/README.md) 自动写一份转换 |
 | **目录规范** | 主 skill（`kind: "style"`）放本目录子文件夹；外接 skill 放 [`addons/`](addons/README.md) |
 
+## 已接入风格与外接
+
+| Skill | 角色 | 做什么 | 入口 |
+| :--- | :---: | :--- | :--- |
+| **`lawbrief`** | 主（风格） | 律师普法简报 9:16 竖屏风格（粗宋网格、物理语义动画、真实 CC0 拟音，真人口播与纯配音双模式） | [`lawbrief/SKILL.md`](lawbrief/SKILL.md) |
+| **`sound`** | 外接 | 真录音效（`github:vibe-motion/sound`）：从 Freesound 检索下载 CC0/BY 实录拟音并转 48k WAV 登记出处 | [`addons/sound/SKILL.md`](addons/sound/SKILL.md) |
+
 ## 可以接的公开风格
 
 - [`HeyChengC/wallstreet-explainer`](https://github.com/HeyChengC/wallstreet-explainer) — 华尔街式财经 / 科技解读短片（横竖屏、真人口播与无人出镜四种模式）
