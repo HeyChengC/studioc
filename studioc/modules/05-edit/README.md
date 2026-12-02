@@ -16,8 +16,9 @@ Studio C 流水线的**核心风格插槽**。遵循「随风格变的装进风�
 | **风格接入** | 风格 Skill 无需按 Studio C 重写，总包自动在 [`adapters/`](../../adapters/README.md) 生成转换规则 |
 | **目录规范** | 主 Skill（`kind: "style"`）放本目录子文件夹；外接能力放 [`addons/`](addons/README.md) |
 
-## 推荐接入风格
+## 内置原生风格
 
-- [`HeyChengC/wallstreet-explainer`](https://github.com/HeyChengC/wallstreet-explainer) — 华尔街式财经 / 科技解读短片风格（支持 16:9 横屏 & 9:16 竖屏，真人口播与无人出镜双模式）
+- **`wallstreet`**（`modules/05-edit/wallstreet`，v2.7.1）— 华尔街式财经 / 科技 / 商业解读短片：支持 16:9 横屏（33 场景 + 口播层 + 手写档）与 9:16 竖屏（20 个精装 `vp-*` 组件 + 29 个 `v-*` 场景），真人口播与无人动效包装双模式
+- **`lawbrief`**（`modules/05-edit/lawbrief`，v0.2.0）— 法律简报风 9:16 竖屏：粗宋网格、条款/对比/流程/分屏/时间轴/贴纸/砸章，真人口播与纯配音双模式
 
-对总包说 `用 Studio C 装 <风格仓库链接或本地目录>` 即可自动接入并登记依赖。
+对总包说 `用 Studio C 装 <风格仓库链接或本地目录>` 即可自动接入其他风格并登记依赖。

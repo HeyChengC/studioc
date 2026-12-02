@@ -114,6 +114,43 @@
    "note": "配乐：按稿子定情绪和长度，从 Mixkit、incompetech 找授权清楚的曲子，登记授权和署名，截到片长"
   },
   {
+   "name": "wallstreet",
+   "module": "05-edit",
+   "role": "main",
+   "kind": "style",
+   "path": "modules/05-edit/wallstreet",
+   "adapter": null,
+   "needs": [
+    "node>=18",
+    "ffmpeg",
+    "ffprobe",
+    "npm:modules/05-edit/wallstreet",
+    "chromium:modules/05-edit/wallstreet",
+    "py:numpy",
+    "py:PIL=Pillow",
+    "py:cv2=opencv-python",
+    {
+     "need": "font:BebasNeue",
+     "hint": "商业可用数字/标题字体 BebasNeue-Regular.ttf（SIL OFL）；放到系统字体目录、wallstreet/fonts/ 或在 config.json 设 font_dirs"
+    },
+    {
+     "need": "font:AlimamaShuHeiTi",
+     "hint": "阿里妈妈数黑体 AlimamaShuHeiTi-Bold.ttf（免费商用）；放到系统字体目录、wallstreet/fonts/ 或在 config.json 设 font_dirs"
+    },
+    {
+     "need": "font:MiSans",
+     "hint": "小米 MiSans（Regular/Medium/Semibold/Bold，免费商用）；放到系统字体目录、wallstreet/fonts/ 或在 config.json 设 font_dirs"
+    },
+    {
+     "need": "font:Montserrat",
+     "hint": "Montserrat-VF.ttf（SIL OFL）；放到系统字体目录、wallstreet/fonts/ 或在 config.json 设 font_dirs"
+    }
+   ],
+   "version": "2.7.1",
+   "checked": "2026-12-02",
+   "note": "华尔街式财经/科技解读短片：支持 16:9 横屏（33 场景+口播层+手写档）与 9:16 竖屏（20 个精装 vp-* 组件+29 个 v-* 场景），真人口播与无人动效包装双模式，直接读写 Studio C 标准文件"
+  },
+  {
    "name": "lawbrief",
    "module": "05-edit",
    "role": "main",

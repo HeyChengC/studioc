@@ -1,0 +1,14 @@
+{
+  "name": "studioc-wallstreet",
+  "version": "2.7.1",
+  "description": "Studio C native 05-edit style skill: Wall-Street-style finance & tech explainer videos (16:9 & 9:16, presenter & motion-graphics modes)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "npx playwright install chromium"
+  },
+  "dependencies": {
+    "playwright": "^1.58.2"
+  },
+  "license": "MIT"
+}

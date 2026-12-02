@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 0.7.1（2026-12-02）
+- 05 剪辑出片接入原生风格 `wallstreet`（v2.7.1）：从 `wallstreet-explainer` 拆分纯 05 剪辑出片能力，去掉上游找素材/新闻截图/临时配音等重复脚本与本机配置，新增 Studio C 原生读写桥接（`studioc_io.mjs`/`studioc_io.py`、`extract_clips.py`、`check.py`），直接读 `02-script`、`03-voice`、`04-assets` 并交付 `05-edit/shots.md`、`film.mp4`、`review.json`，支持 16:9 / 9:16 双画幅与真人口播 / 无人动效双模式
+
 ## 0.7.0（2026-12-02）
 - 正式更名为 **Studio C（`studioc`）**：仓库改为 `HeyChengC/studioc`，总包目录 `studio/` → `studioc/`，引擎 `studio.py` → `studioc.py`，skill 名 `name: studioc`，进度页加上 Studio C 标识
 - 保持向后兼容：`spec` 协议号继续为 `"studio/1"`，`window.STUDIO_PROGRESS` 与 `project.json` 的 `studio` 版本字段不变；本机浏览器与配乐缓存环境变量升级为 `STUDIOC_BROWSER_DIR` / `STUDIOC_BROWSER` / `STUDIOC_BROWSER_PROXY` / `STUDIOC_CACHE_DIR`，同时自动兼容旧 `STUDIO_*` 变量和旧默认目录，保留已有登录态

@@ -1,0 +1,9 @@
+# Studio C 05-edit/wallstreet Python 依赖（ffmpeg / ffprobe 需另装并加入 PATH）
+# 配音归 03-voice，素材下载与新闻截图归 04-assets，此处仅列 05-edit 剪辑出片所需依赖。
+numpy>=1.24            # 合成音效（sfx_synth.py）、强调色提取（pick_accent.py）、光流检查与抠像
+Pillow>=10             # 联系表（sheet.py）、强调色提取（pick_accent.py）、抠像（cut_img.py / matte.py）
+opencv-python>=4.8     # 镜头运动自检（motion_check.py）、连续帧条（strip.py）、抠像清理与去溢色（matte_clean.py / matte_despill.py）
+# 可选：单图抠图（cut_img.py）与实拍逐帧抠人（matte.py）
+# 有 NVIDIA 显卡装 GPU 版：onnxruntime-gpu[cuda,cudnn]>=1.20
+# 无独显装 CPU 版：onnxruntime>=1.18
+# 下载本地抠像模型（仅需跑一次）：python -c "from rembg import new_session; new_session('isnet-general-use')"

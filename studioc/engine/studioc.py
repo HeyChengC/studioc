@@ -22,7 +22,7 @@
 import argparse, datetime, json, os, re, sys, time
 
 SPEC = 'studio/1'
-VERSION = '0.7.0'
+VERSION = '0.7.1'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = [('01-topic', '选题'), ('02-script', '写稿'), ('03-voice', '配音'), ('04-assets', '素材'),
            ('05-edit', '剪辑出片'), ('06-cover', '封面·标题·标签'), ('07-compliance', '合规审核'), ('08-publish', '待发布')]
@@ -983,6 +983,11 @@ def _abs(path):
 def _font_dirs():
     cfg = rj(os.path.join(ROOT, 'config.json'), {})
     ds = list((cfg or {}).get('font_dirs') or []) if isinstance(cfg, dict) else []
+    reg = rj(os.path.join(ROOT, 'registry.json'), {})
+    for s in (reg.get('skills') or []) if isinstance(reg, dict) else []:
+        p = s.get('path')
+        if p:
+            ds.append(os.path.join(p, 'fonts'))
     if os.name == 'nt':
         ds += [os.path.join(os.environ.get('WINDIR', r'C:\Windows'), 'Fonts'),
                os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Microsoft', 'Windows', 'Fonts')]
