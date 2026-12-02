@@ -18,7 +18,7 @@ RULES = [
     ('买卖建议', r'买入|卖出|加仓|减仓|满仓|抄底|建仓|上车|梭哈|目标价|止损位|闭眼买', '可能是投资建议：有没有点名具体标的、是不是对观众说（F1）'),
     ('股票代码', r'(?<![\d.])(?:60|68|00|30)\d{4}(?![\d.%])', '和买卖建议一起出现就是荐股风险（F1）'),
     ('收益承诺', r'稳赚|保本|翻倍|包赚|稳赢|躺赚|零风险|无风险|收益(?:率)?高达', '收益承诺（F2）'),
-    ('虚拟货币', r'比特币|以太坊|虚拟币|币圈|带单|空投|usdt', '看是不是推荐交易、带单（F5）'),
+    ('虚拟货币', r'比特币|以太坊|虚拟币|币圈|带单|空投|usdt|稳定币|\brwa\b', '看是不是推荐交易、带单或包装金融推广（F5）'),
     ('绝对化用语', r'最好|最佳|第一|唯一|顶级|国家级|史上最|万能', '只在商业推广里算问题（A6）'),
     ('医疗功效', r'治愈|根治|疗效|特效药|包治|降血压|降血糖|抗癌', '功效承诺（A5）'),
     ('AI 相关', r'ai\s*生成|ai\s*配音|数字人|声音克隆|换脸|aigc', '用了 AI 就要声明（G1）'),
@@ -60,6 +60,8 @@ def texts(proj, stage):
     m = rj(P('06-cover', 'meta.json')) or {}
     for i, t in enumerate(m.get('titles') or []):
         yield 'title', 'titles[%d]' % i, None, t
+    if m.get('desc'):
+        yield 'desc', 'desc', None, m['desc']
     if m.get('tags'):
         yield 'tag', 'tags', None, ' '.join(map(str, m.get('tags')))
     for plat, o in (m.get('per_platform') or {}).items():
@@ -90,6 +92,11 @@ def main():
                 ctx = n[max(0, m.start() - 12): m.end() + 12].strip()
                 items.append({'where': where, 'ref': ref, 'x_at': at, 'kind': kind, 'matched': m.group(0), 'context': ctx, 'hint': hint})
     if a.stage == 'final':
+        w = rj(os.path.join(proj, '03-voice', 'words.json')) or {}
+        if isinstance(w.get('x_tts'), dict) and w['x_tts'].get('temp'):
+            items.append({'where': 'audio', 'ref': '03-voice/words.json', 'x_at': None, 'kind': '占位配音',
+                          'matched': str(w['x_tts'].get('voice') or 'temp'),
+                          'context': 'x_tts.temp = true', 'hint': '成片还是临时占位音色，不能交出去发布，换正式配音再审（S4、G3）'})
         credits = set()
         for it in (rj(os.path.join(proj, '04-assets', 'sources.json')) or {}).get('items') or []:
             if not isinstance(it, dict):
