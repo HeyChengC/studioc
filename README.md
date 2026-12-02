@@ -3,34 +3,32 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.png">
-  <img alt="Studio C (studioc) — 把短视频生产拆成 8 道可插拔工序" src="docs/assets/banner-light.png" width="100%">
+  <img alt="Studio C (studioc)" src="docs/assets/banner-light.png" width="100%">
 </picture>
 
 <br>
 
 <h1>Studio C (<code>studioc</code>)</h1>
 
-<p><strong>把短视频生产拆成 8 道可插拔工序的 AI Agent 总包 Skill</strong><br>
-从选题、写稿、配音、找素材、风格剪辑、封面标题、双阶段合规自查到五平台待发布，一句话总包调度，零散落项目制管理。</p>
+<p>做视频到待发布，拆成 8 个模块。Studio C 是总包：只有它和用户说话，各模块的 skill 只管干活，随时可换。</p>
 
 <p>
   <a href="studioc/CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.7.0-C2410C?style=flat-square" alt="Version 0.7.0"></a>
   <a href="SPEC.md"><img src="https://img.shields.io/badge/spec-studio%2F1-16181D?style=flat-square" alt="Spec studio/1"></a>
-  <img src="https://img.shields.io/badge/python-3.10%2B%20(stdlib%20engine)-26427A?style=flat-square" alt="Python 3.10+">
-  <img src="https://img.shields.io/badge/pipeline-8%20Modules%20%C2%B7%2010%20Built--in%20Skills-15803D?style=flat-square" alt="8 Modules, 10 Built-in Skills">
-  <img src="https://img.shields.io/badge/platforms-%E6%8A%96%E9%9F%B3%20%7C%20B%E7%AB%99%20%7C%20%E8%A7%86%E9%A2%91%E5%8F%B7%20%7C%20%E5%B0%8F%E7%BA%A2%E4%B9%A6%20%7C%20X-4B505C?style=flat-square" alt="5 Platforms">
+  <img src="https://img.shields.io/badge/python-3.10%2B%20(stdlib)-26427A?style=flat-square" alt="Python 3.10+">
+  <img src="https://img.shields.io/badge/modules-8%20%C2%B7%2010%20Built--in%20Skills-15803D?style=flat-square" alt="8 Modules, 10 Skills">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6B7280?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p>
-  <a href="#快速开始">快速开始</a> ·
-  <a href="#为什么做-studio-c">核心设计</a> ·
-  <a href="#8-模块流水线与内置技能">流水线与内置技能</a> ·
-  <a href="#多平台待发布支持08-publish-fill">平台支持</a> ·
-  <a href="#引擎命令行参考">命令行参考</a> ·
-  <a href="#接入风格-skill-与扩展">接入自定义风格</a> ·
-  <a href="SPEC.md">数据契约</a> ·
-  <a href="studioc/CHANGELOG.md">更新日志</a>
+  <a href="#怎么工作的">怎么工作的</a> ·
+  <a href="#8-个模块和内置-skill">8 个模块</a> ·
+  <a href="#五个平台的待发布做法08-publish-fill">平台支持</a> ·
+  <a href="#安装和使用">安装和使用</a> ·
+  <a href="#接入风格-skill">接入风格</a> ·
+  <a href="#命令速查">命令速查</a> ·
+  <a href="SPEC.md">文件格式</a> ·
+  <a href="studioc/CHANGELOG.md">更新记录</a>
 </p>
 
 </div>
@@ -39,93 +37,84 @@
 
 ## 为什么做 Studio C
 
-市面上的 AI 视频工具要么是黑盒「一键生成」（画面千篇一律、没法局部返工），要么是一堆互不连通的零散脚本（每做一条片都要反复贴稿子、对齐字幕、找素材、查违禁、逐个平台填表）。
+单独一个视频 skill 做得了画面，但真正做一条能发出去的片，前后还要写稿、精修口播、找素材配乐、审片、查违规、一个个平台填表。把这些全塞进一个大 skill 会越来越乱，拆成一堆散装工具又得自己来回倒腾文件。
 
-**Studio C 采用「唯一总包 + 可插拔工序」的工程架构**：把做视频到待发布拆成 **8 个标准模块**，用一份无外部依赖的 Python 调度引擎（`engine/studioc.py`）和统一数据契约（[`studio/1`](SPEC.md)）把整条产线串起来。
+Studio C 的做法很简单：把整条流程切成 **8 个模块**，配一个只用 Python 标准库写的调度工具（`engine/studioc.py`）和一份统一的文件格式（[`studio/1`](SPEC.md)）。
 
-- **唯一总包对话口**：只有 Studio C 与创作者对话；所有子 Skill 专注执行、只读写当前项目目录。需要用户拍板的事项统一写入 `questions.json`，汇总到最近的关键停顿点一次问清。
-- **最少打扰原则**：开做前一次对齐风格、画幅与发布平台；过程中只在选题（无题目时）、稿子确认、成片验收、封面标题挑选、合规硬拦截与登录/付费/发布处停顿，其余按最佳实践自动决策，收尾统一列出「替你定了这些」。
-- **每条片一个独立项目目录**：用户提供的口播、文稿、参考片原件只读存入 `00-input/`；每个模块只写自己编号的目录；通过原子写入 + 文件锁（`.lock`）安全支持 `03 配音 ∥ 04 素材` 并行执行，并自动刷新实时进度页 `progress.html`。
-- **主技能 + 外接增强热插拔**：每个模块「选 1 个主 Skill + 任意外接 Addon」；核心是 `05-edit` 的**风格 Skill**——不限制别人怎么写，总包自动读懂并生成 `adapters/` 格式转换。总包升级只替换引擎与规范，不碰用户的配置、已装 Skill、配方与历史项目。
-- **硬底线与合规护栏**：
-  - 临时占位配音（`temp-voice`）全链路硬拦截，严禁带着临时音色通过终审或进入发布；
-  - 声音版权铁律：只用创作者本人或获明确授权的声音，AI 配音自动联动 07/08 勾选平台 AI 声明；
-  - 05 统一审片底线（`-14 LUFS` 响度、安全区、无黑屏）+ 07 稿子/发布前**双阶段合规自查**；
-  - 08 **只填不发、不抢前台**：专用浏览器由用户本人扫码登录，最后一步永远由创作者亲自点击发布。
+- **只有总包和用户说话。** 子 skill 不直接打断你。有需要拍板的事，记进 `questions.json`，等走到最近的停顿点一起问完。
+- **少让你做决定。** 开做前一次问清风格、画幅、发布平台；过程中只在选题（没给题目时）、稿子确认、成片、封面标题、合规要改原意，以及登录/花钱/发布处停下来。其余按推荐直接做，收尾列一张「替你定了这些」。
+- **每条片一个项目文件夹。** 你发来的口播、文稿、参考视频先收进 `00-input/`，原件不动；每个模块只写自己编号的目录。读写状态靠 `.lock` 文件锁排队，所以 `03 配音` 和 `04 素材` 可以同时跑，进度页 `progress.html` 也会跟着刷新。
+- **主 skill 加外接，随时可换。** 最核心的是 `05-edit` 里的风格 skill。别人写好的风格不用按 Studio C 重改，总包读懂后在 `adapters/` 写一份转换就能接上。以后升级 Studio C，只换总包本身，不动你装的 skill、配方和做过的片子。
+- **几条硬规矩。** 临时占位配音（`temp-voice`）不让进终审和发布；配音只用本人或拿到授权的声音，用了 AI 配音自动联动 07/08 勾平台声明；成片要过 `-14 LUFS`、安全区、无黑屏检查；`08` 只把发布页填好，不点发布，不抢前台。
 
 ---
 
-## 整体架构
+## 怎么工作的
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.png">
-  <img alt="Studio C 总包编排与 8 模块流水线架构图" src="docs/assets/architecture-light.png" width="100%">
+  <img alt="Studio C 8 个模块与文件交接图" src="docs/assets/architecture-light.png" width="100%">
 </picture>
 
-> **核心闭环**：`01 → 02 → 07（稿子预审）→ 03 ∥ 04 → 05（风格出片 + 审片）→ 06 → 07（发布前终审）→ 08（待发布）`。
-> 任意环节在 `05` 审片或 `07` 合规被拦截时，通过 `back_to` 精准退回对应模块，只重做受影响的句子、镜头或标题，无需全片返工。
+顺序：`01 → 02 → 07（稿子先查）→ 03 ∥ 04 → 05 → 06 → 07（发布前再查）→ 08`。
+
+05 审片或 07 检查发现问题，按 `back_to` 退回负责的模块：字幕错字退回 `02`，时间不对退回 `03`，画面里的字退回 `05`，标题超长退回 `06`，只改受影响的部分。
 
 ---
 
-## 8 模块流水线与内置技能
+## 8 个模块和内置 Skill
 
-当前 `v0.7.0` 已开箱内置 **10 个高完成度生产 Skill**（覆盖写稿、配音、素材、合规审核、多平台待发布），同时为选题、风格剪辑与封面保留标准化可插拔槽位：
+`v0.7.0` 自带 **10 个能直接干活的 skill**，选题、风格剪辑和封面留给用户按口味自己接：
 
-| 模块 | 工序 | 标准产出（[`spec studio/1`](SPEC.md)） | 内置 Skill | 类型 | 核心能力 |
+| 模块 | 干什么 | 产出（见 [`SPEC.md`](SPEC.md)） | 内置 Skill | 角色 | 做什么 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **`01-topic`** | 选题策划 | `topic.md` | *可插拔槽位* | 主 | 热点追踪、对标拆解、选题库；有稿/口播时自动跳过 |
-| **`02-script`** | 写稿 / 转稿 | `script.json`、`facts.md` | [`spoken-script`](studioc/modules/02-script/spoken-script/SKILL.md) | 主 | 按账号风格档案写口播稿、整理原稿、ASR 口播转稿（`transcribe.py`）、`lint.py` 查读法/长句/时长、局部改稿 |
-| **`03-voice`** | 配音 / 口播精修 | `voice.wav`、**`words.json` ★**、`[host.mp4]` | [`host-polish`](studioc/modules/03-voice/host-polish/SKILL.md)<br>[`api-voice`](studioc/modules/03-voice/api-voice/SKILL.md)<br>[`temp-voice`](studioc/modules/03-voice/temp-voice/SKILL.md) | 主<br>主<br>主 | **真人精修**：缩停顿、复用 ASR、口头语仅给建议<br>**正式配音**：火山豆包 TTS（先报字数再调、直连、字幕级时间轴）<br>**临时占位**：edge-tts 排时间线（交片与发布阶段硬拦截） |
-| **`04-assets`** | 国内直连素材 | 媒体文件、**`sources.json` ★** | [`cn-sourcing`](studioc/modules/04-assets/cn-sourcing/SKILL.md)<br>[`footage`](studioc/modules/04-assets/addons/footage/SKILL.md)<br>[`news-snap`](studioc/modules/04-assets/addons/news-snap/SKILL.md)<br>[`bgm`](studioc/modules/04-assets/addons/bgm/SKILL.md) | 主<br>外接<br>外接<br>外接 | **主检索**：国内直连人民网/B站/巨潮公告、授权判定<br>**实拍**：只下片段、联系表、切点检测、原帧率抽帧、波峰查剪口<br>**原文截图**：去悬浮条、等字体、精确量取关键句高亮框<br>**配乐**：Mixkit/incompetech 选曲、登记授权与 CC BY 署名、裁切淡入淡出 |
-| **`05-edit`** | **风格剪辑出片** | `shots.md`、`film.mp4`、`review.json` | *核心风格插槽*<br>（推荐接入 [`wallstreet-explainer`](https://github.com/HeyChengC/wallstreet-explainer)） | 主 + 外接 | 固定三步：导演分镜表 → 风格渲染 → 统一审片（`-14 LUFS` / 安全区 / 无黑屏 / 审美标准，最多 3 轮自动退回） |
-| **`06-cover`** | 封面·标题·标签 | `cover_*.png`、`meta.json` | *可插拔槽位* | 主 | 多版封面/标题供挑；按目标平台校验标题字数上限与 X 帖子正文 |
-| **`07-compliance`** | 双阶段合规审核 | `issues.json`、`report.md` | [`publish-check`](studioc/modules/07-compliance/publish-check/SKILL.md) | 主 | 稿子阶段 + 发布前终审；37 条法规/平台规则（核实至 `2026-12-01`）；抽帧联系表 + OCR；拦截临时音色与违规配乐；自动生成 AI 声明标志 |
-| **`08-publish`** | 多平台待发布 | `<platform>.json` | [`publish-fill`](studioc/modules/08-publish/publish-fill/SKILL.md) | 主 | 抖音 / B站 / 视频号自动填并回读核对；小红书风控安全手动交接；X 文字当先交接；自动追加 `x_credit` 署名；**绝不代点发布** |
+| **`01-topic`** | 选题 | `topic.md` | *自选接入* | 主 | 热点追踪、对标拆解、选题库；给了稿子或口播自动跳过 |
+| **`02-script`** | 写稿 / 转稿 | `script.json`、`facts.md` | [`spoken-script`](studioc/modules/02-script/spoken-script/SKILL.md) | 主 | 按账号风格档案写口播稿、整理原稿、`transcribe.py` 口播转稿、`lint.py` 查读法和长句、按意见只改受影响的句子 |
+| **`03-voice`** | 配音 / 口播精修 | `voice.wav`、**`words.json` ★**、`[host.mp4]` | [`host-polish`](studioc/modules/03-voice/host-polish/SKILL.md)<br>[`api-voice`](studioc/modules/03-voice/api-voice/SKILL.md)<br>[`temp-voice`](studioc/modules/03-voice/temp-voice/SKILL.md) | 主<br>主<br>主 | **真人口播精修**：缩停顿、复用 ASR，口头语只给建议<br>**正式配音**：豆包 TTS（先报字数问过再调，带逐字时间）<br>**临时配音**：`edge-tts` 排时间线用（终审和发布硬拦） |
+| **`04-assets`** | 找素材 | 素材文件、**`sources.json` ★** | [`cn-sourcing`](studioc/modules/04-assets/cn-sourcing/SKILL.md)<br>[`footage`](studioc/modules/04-assets/addons/footage/SKILL.md)<br>[`news-snap`](studioc/modules/04-assets/addons/news-snap/SKILL.md)<br>[`bgm`](studioc/modules/04-assets/addons/bgm/SKILL.md) | 主<br>外接<br>外接<br>外接 | **国内找素材**：人民网、B站、巨潮公告直连搜索和授权判断<br>**实拍视频**：只下要用的几秒、联系表、切点、原帧率抽帧<br>**新闻截图**：去悬浮条、等字体、量关键句的框<br>**配乐**：Mixkit / incompetech 选曲，记授权和 CC BY 署名，截长度 |
+| **`05-edit`** | **剪辑出片** | `shots.md`、`film.mp4`、`review.json` | *核心风格*<br>（可接 [`wallstreet-explainer`](https://github.com/HeyChengC/wallstreet-explainer)） | 主 + 外接 | 固定三步：写分镜表 → 风格 skill 出片 → 统一审片（`-14 LUFS` / 安全区 / 无黑屏，不过退回改，最多三轮） |
+| **`06-cover`** | 封面·标题·标签 | `cover_*.png`、`meta.json` | *自选接入* | 主 | 出几版给用户挑；按目标平台检查标题字数和 X 正文 |
+| **`07-compliance`** | 合规审核 | `issues.json`、`report.md` | [`publish-check`](studioc/modules/07-compliance/publish-check/SKILL.md) | 主 | 稿子写完和发布前各查一次；37 条法规/平台规则（核实至 `2026-12-01`）；抽帧拼联系表 + OCR；拦截临时音色和禁商配乐 |
+| **`08-publish`** | 待发布 | `<平台>.json` | [`publish-fill`](studioc/modules/08-publish/publish-fill/SKILL.md) | 主 | 抖音 / B站 / 视频号自动填并回读核对；小红书手动交接；X 文字当先交接；自动把 `x_credit` 署名加到简介末尾；**不点发布** |
 
-> **★ 两条死契约**：整个架构只锁死 `03-voice/words.json`（逐字时间轴）与 `04-assets/sources.json`（出处、授权与 `x_credit` 署名）两份交接；其余模块差异均由总包自动适配。
+> **★ 两条定死的交接**：整个系统只锁死 `03-voice/words.json`（逐字时间轴）和 `04-assets/sources.json`（出处、授权和 `x_credit` 署名）。别的格式对不上，由总包负责转换。
 
-### 不管手里有什么，都能直接开工
+### 手里有什么，就从哪开始
 
-Studio C 会根据 `00-input/` 里的原件与 `--goal` 自动规划最短路径，已具备产出的前置模块自动跳过：
-
-| 你丢给 Studio C 的东西 | 自动路由路径 |
+| 你发给 Studio C 的 | 怎么走 |
 | :--- | :--- |
-| **只有一个题目 / 想法** | `01 选题` → `02 写稿` → `07 稿子预审` → `03 配音 ∥ 04 素材` → `05 剪辑` → `06 封面` → `07 终审` → `08 待发布` |
-| **已经写好的文稿** | 跳过 `01`，从 `02` 整理校对与 `07` 预审直接开工 |
-| **真人口播视频 / 纯录音** | 跳过 `01`，`02` ASR 转稿校对 → `03` 走 `host-polish` 去停顿与逐字对齐 → `04` 同步找素材 → `05～08` |
-| **已经剪好的成片 `.mp4`** | 自动登记为 `05-edit/film.mp4`，直接从 `06 封面标题` → `07 终审` → `08 待发布` |
-| **只要某一个环节** | 如「只精修这条口播」「只查一下这条能不能发」「只填发布页」，仅执行对应模块（拟发布产物自动加跑 `07`） |
+| 只有一个题目 | `01 选题` → `02 写稿` → `07 稿子先查` → `03 配音 ∥ 04 素材` → `05` → `06` → `07 发布前` → `08` |
+| 写好的稿子 | 跳过 `01`，从 `02` 整理开工 |
+| 真人口播视频 / 录音 | 跳过 `01`，`02` 先转稿校错字 → `03` 走 `host-polish` 去停顿对齐 → `04` 找素材 → `05～08` |
+| 已经剪好的 `.mp4` | 直接收成 `05-edit/film.mp4`，从 `06 封面标题` 往后走 |
+| 只要其中一样 | 比如「只精修口播」「只查能不能发」「只填发布页」，只跑对应模块（要发出去的加上 `07`） |
 
 ---
 
-## 多平台待发布支持（08 `publish-fill`）
+## 五个平台的待发布做法（08 `publish-fill`）
 
-所有平台严格遵守 **不点发布、不存草稿、不定时、不抢前台** 原则；需要登录的平台均由用户在独立浏览器窗口内亲自扫码，脚本绝不接触密码与验证码。
+所有平台都守四条线：**不点发布、不存草稿、不定时、不抢前台**。需要登录的平台在专用浏览器里由你自己扫码，脚本不碰密码和验证码。
 
-| 平台 | 代号 | 标题上限 | 交付模式 | 说明与护栏 |
+| 平台 | 代号 | 标题上限 | 做法 | 说明 |
 | :--- | :---: | :---: | :---: | :--- |
-| **抖音** | `douyin` | 30 字 | 自动填（真账号实测） | 传视频、填标题/简介/话题、传竖横封面、自动勾 AI 声明；每项填完回读核对并截图 |
-| **B 站** | `bilibili` | 80 字 | 自动填（真账号实测） | 支持分区（`per_platform.bilibili.zone`）与转载来源；自动追加 CC BY 署名 |
-| **微信视频号** | `channels` | 16 字（短标题） | 自动填（Shadow DOM 核对） | 自动校验 16 字短标题上限，超长退回 `06` 改短，不粗暴截断 |
-| **小红书** | `xiaohongshu` | 20 字 | 风控安全手动交接 | 针对高风控不做页面自动化；生成格式化文案 `work/xiaohongshu_文案.md` 并打开素材目录 |
-| **X (Twitter)** | `x` | 280 加权字符 | 文字当先交接 | 中文按 2 字符/网址按 23 字符精确计字，校验 140s 普通账号视频上限；在用户自有已登录浏览器打开发帖框并复制正文、定位成片 |
+| **抖音** | `douyin` | 30 字 | 自动填（真账号实测） | 传视频、填标题简介话题、传竖横封面、按需勾 AI 声明，每项填完读回来核对再截图 |
+| **B 站** | `bilibili` | 80 字 | 自动填（真账号实测） | 支持分区（`per_platform.bilibili.zone`）和转载来源，自动追加配乐署名 |
+| **微信视频号** | `channels` | 16 字（短标题） | 自动填 | 超 16 字退回 `06` 改短，不硬截断 |
+| **小红书** | `xiaohongshu` | 20 字 | 手动交接 | 小红书风控最严，不做页面自动操作；把文案写进 `work/xiaohongshu_文案.md` 并打开素材目录 |
+| **X (Twitter)** | `x` | 280 字符 | 文字当先交接 | 中文按 2 字符、网址按 23 字符算，查 140 秒视频上限；在你自己已登录的浏览器里打开发帖框，正文已带上 |
 
 ---
 
-## 快速开始
+## 安装和使用
 
-### 1. 安装 Skill
+### 1. 安装
 
-整个 `studioc/` 文件夹即是一个完整的标准 Agent Skill，可放入 **Claude Code、Codex、OpenClaw、Cursor、WorkBuddy、ZCode** 等支持 `SKILL.md` 的 Agent 目录，里面的子模块、引擎与规范会随文件夹一并迁移，**不会污染 Agent 顶层 Skill 列表**。
+整个 `studioc/` 文件夹就是一个完整的 skill。拷进 Claude Code、Codex、OpenClaw、Cursor、WorkBuddy、ZCode 等任何支持 `SKILL.md` 的 Agent 的 skills 目录就能用，子 skill 都在它里面，不会把 Agent 顶层的 skill 列表撑长。
 
-**方式 A：让你的 AI Agent 自动安装（推荐）**
+最省事：把仓库链接发给 Agent，让它把 `studioc/` 装进 skills 目录并跑一遍 `doctor`。
 
-把仓库链接发给你的 Agent，直接说：
-
-> 帮我把 `https://github.com/HeyChengC/studioc` 里的 `studioc/` 文件夹装进你的 skills 目录，装完跑一遍环境体检。
-
-**方式 B：手动安装（以 Claude Code 为例）**
+手动装（以 Claude Code 为例）：
 
 ```bash
 git clone https://github.com/HeyChengC/studioc.git /tmp/studioc-repo
@@ -139,182 +128,148 @@ git clone https://github.com/HeyChengC/studioc.git "$env:TEMP\studioc-repo"
 Copy-Item -Recurse -Force "$env:TEMP\studioc-repo\studioc" "$HOME\.claude\skills\studioc"
 ```
 
-### 2. 环境自检与国内镜像一键修复
+### 2. 检查环境
 
-基础引擎 `studioc.py` 仅使用 Python 标准库（零外部依赖）。各内置/外接 Skill 的依赖由 `doctor` 统一检查：
+引擎本身只用 Python 标准库。各个内置和外接 skill 需要的工具和包，一条 `doctor` 一起查：
 
 ```bash
-# 检查基础工具（Python / ffmpeg）及 registry.json 中各 skill 的依赖
 python ~/.claude/skills/studioc/engine/studioc.py doctor
-
-# 自动安装可修复项（Windows 走 winget、macOS 走 brew、Python 走华为云 PyPI、npm/Chromium 走 npmmirror）
-python ~/.claude/skills/studioc/engine/studioc.py doctor --fix
-
-# 只检查指定 skill
+python ~/.claude/skills/studioc/engine/studioc.py doctor --fix      # 国内镜像自动装能装的（winget/brew、华为云 PyPI、npmmirror）
 python ~/.claude/skills/studioc/engine/studioc.py doctor --only publish-fill host-polish
 ```
 
-> 字体与大模型文件（如 `faster-whisper` 的 `large-v3`）不会静默下载，`doctor` 会给出清晰的人工安装指引。
+字体和模型文件（比如 `faster-whisper` 的 `large-v3`）不会偷偷替你下，只给提示。
 
-### 3. 一句话开始做片
-
-重启或刷新 Agent 后，直接用自然语言对话：
+### 3. 直接说话就能用
 
 ```text
-# 1. 全流程出片
+# 做一条新片
 用 Studio C 做一条 60 秒竖屏短视频，讲「为什么金价大涨但金矿股跑输」，准备发抖音和视频号
 
-# 2. 丢一段真人口播视频直接精修出片
+# 丢真人口播直接出片
 把这段口播 D:\raw\talk.mp4 交给 Studio C 做成片，16:9 横屏发 B 站
 
-# 3. 只调用单个模块
+# 只做其中一步
 用 Studio C 帮我查一下 D:\final\demo.mp4 发抖音和小红书有没有合规风险
 
-# 4. 接入新的风格 Skill
+# 装一个风格 skill
 用 Studio C 装 https://github.com/HeyChengC/wallstreet-explainer
 
-# 5. 沉淀与复用团队配方
+# 存成配方，下次直接套
 把这条片的模块组合存成配方「财经竖屏口播」
 用「财经竖屏口播」配方做一条新片，题目是……
 ```
 
 ---
 
-## 接入风格 Skill 与扩展
+## 接入风格 Skill
 
-Studio C 的核心竞争力在于 **`05-edit` 风格插槽**。任何符合 `SKILL.md` 结构的视频风格 Skill（例如开源的财经/科技解读风格 [`wallstreet-explainer`](https://github.com/HeyChengC/wallstreet-explainer)）都无需按 Studio C 重写代码：
+风格 skill 放在 `05-edit` 里（比如开源的 [`wallstreet-explainer`](https://github.com/HeyChengC/wallstreet-explainer)），不需要按 Studio C 重写：
 
-1. 对 Agent 说：「用 Studio C 装 `<仓库链接或本地文件夹>`」；
-2. Studio C 按 [`studioc/references/intake.md`](studioc/references/intake.md) 自动判断归属模块与角色（主 Skill 放 `modules/<模块>/<名>/`，外接放 `addons/`）；
-3. 若输入输出格式与 `studio/1` 不同，总包自动生成转换说明（及可选小脚本）到 `studioc/adapters/<名>.md`；
-4. 写入 `registry.json` 并自动跑一遍 `doctor` 检查新依赖。
+1. 跟 Agent 说「用 Studio C 装 `<链接或文件夹>`」；
+2. 总包按 [`studioc/references/intake.md`](studioc/references/intake.md) 判断它归哪个模块、是主还是外接，放进对应目录；
+3. 输入输出和 `studio/1` 不一样的，总包自动在 `studioc/adapters/` 写一份转换说明；
+4. 记进 `registry.json`，跑一遍 `doctor` 查新依赖。
 
-> 想为 Studio C 编写新的模块 Skill、外接 Addon 或风格 Adapter？详见开发指南 [**CONTRIBUTING.md**](CONTRIBUTING.md)。
+想自己写新模块、外接 skill 或格式转换，看 [**CONTRIBUTING.md**](CONTRIBUTING.md)。
 
 ---
 
-## 项目目录与 `studio/1` 数据契约
+## 项目文件夹长什么样
 
-每条视频都会在 `projects_root`（默认 `./studioc-projects/`，可在 `studioc/config.json` 配置）下生成独立自包含的项目目录，所有原件、中间态、审片记录与发布产物全收口于此：
+每做一条新片，Studio C 在 `projects_root`（默认当前目录的 `studioc-projects/`，可在 `studioc/config.json` 改）下建一个独立文件夹：
 
 ```text
 <projects_root>/
-├── _profiles/<账号>/spoken.md        # 账号口播风格档案（独立于 skill，升级不丢失）
+├── _profiles/<账号>/spoken.md        账号口播风格档案（独立于 skill，升级不动）
 └── 2026-12-02_黄金为什么反而跌/
-    ├── project.json                  # 项目元信息、画幅/时长、目标平台、配方与各模块状态
-    ├── questions.json                # 子 skill 汇总给总包的待确认问题
-    ├── log.jsonl                     # 每次运行的审计与风格验证日志
-    ├── progress.html / progress.js   # 本地实时进度看板（每 3 秒自动刷新）
-    ├── 00-input/                     # 用户原件（只读不改）：ref/ script/ audio/ host/ other/
-    ├── 01-topic/                     # topic.md
-    ├── 02-script/                    # script.json  [facts.md]
-    ├── 03-voice/                     # voice.wav  words.json ★  [host.mp4]
-    ├── 04-assets/                    # <素材文件>  sources.json ★
-    ├── 05-edit/                      # shots.md  film.mp4  review.json  work/
-    ├── 06-cover/                     # cover_*.png  meta.json
-    ├── 07-compliance/                # issues.json  report.md  work/
-    └── 08-publish/                   # douyin.json  bilibili.json  channels.json ...
+    ├── project.json                  画幅、时长、平台、配方和各模块状态
+    ├── questions.json                子 skill 交回给总包的待问问题
+    ├── log.jsonl                     每步运行日志（也是风格的验证记录）
+    ├── progress.html / progress.js   本地实时进度页（每 3 秒自动刷新）
+    ├── 00-input/                     你给的原件，不改：ref/ script/ audio/ host/ other/
+    ├── 01-topic/                     topic.md
+    ├── 02-script/                    script.json  [facts.md]
+    ├── 03-voice/                     voice.wav  words.json ★  [host.mp4]
+    ├── 04-assets/                    <素材文件>  sources.json ★
+    ├── 05-edit/                      shots.md  film.mp4  review.json  work/
+    ├── 06-cover/                     cover_*.png  meta.json
+    ├── 07-compliance/                issues.json  report.md  work/
+    └── 08-publish/                   douyin.json  bilibili.json  channels.json ...
 ```
 
-完整字段定义、校验规则、旧项目兼容性与进度页协议见 [**SPEC.md**](SPEC.md) 与规范源文件 [**studioc/references/spec.md**](studioc/references/spec.md)。
+完整文件格式看 [**SPEC.md**](SPEC.md) 和 [**studioc/references/spec.md**](studioc/references/spec.md)。
 
 ---
 
-## 引擎命令行参考
+## 命令速查
 
-`studioc/engine/studioc.py` 是纯 Python 标准库实现的状态机与质检工具，Agent 在幕后自动调用，也支持人工直接运行排查：
+`studioc/engine/studioc.py` 只用 Python 标准库。平时 Agent 在后台调，排查时也可以自己跑：
 
-| 命令 | 用途 |
+| 命令 | 做什么 |
 | :--- | :--- |
-| `studioc.py new <父目录> "<题目>" [--goal ...] [--aspect 9:16] [--duration 60] [--platforms douyin,bilibili]` | 创建项目文件夹、`project.json` 与 `progress.html` |
-| `studioc.py add <项目> <文件> --kind host\|ref\|script\|audio\|other [--note "..."]` | 收件进 `00-input/`（保留原件不改，重名自动编号） |
-| `studioc.py format <项目> [--aspect 9:16] [--duration 60\|0] [--platforms ...]` | 更新画幅、目标时长（`0` 表示清除）或发布平台列表 |
-| `studioc.py estimate <项目>` | 依配音 → 口播/音频 → 稿子字数（4.5 字/秒）自动估算片长 |
-| `studioc.py set <项目> <模块> todo\|doing\|done\|skip\|back [--skill ...] [--addons ...] [--progress 0.4]` | 推进状态机并刷新实时进度页 |
-| `studioc.py log <项目> <模块> <skill> [--in ...] [--out ...] [--note "..."]` | 追加审计日志到 `log.jsonl` |
-| `studioc.py check <项目> [模块 ...] [--deep]` | 校验 `studio/1` 契约完整性；`--deep` 调用 ffprobe/ffmpeg 查响度（`-14 LUFS`）、画幅与黑屏 |
-| `studioc.py ask / answer <项目> ...` | 子 Skill 提交待问事项 / 总包写回用户回答 |
-| `studioc.py prefer [<模块> <skill> [--addons ...] \| --clear <模块>]` | 查看或持久化各模块默认 Skill（禁止将 `temp-voice` 设为默认） |
-| `studioc.py recipe <项目> "<配方名>"` | 将当前项目的模块组合沉淀为可复用配方（`recipes/<名>.json`） |
-| `studioc.py doctor [--fix] [--only <skill> ...]` | 体检系统依赖与各 Skill 环境，支持国内镜像一键修复 |
-| `studioc.py progress <项目>` / `version` | 手动刷新进度页数据 / 输出当前引擎版本号 |
+| `studioc.py new <父目录> "<题目>" [--goal ...] [--aspect 9:16] [--duration 60] [--platforms douyin,bilibili]` | 建项目文件夹、`project.json` 和 `progress.html` |
+| `studioc.py add <项目> <文件> --kind host\|ref\|script\|audio\|other [--note "..."]` | 把原件收进 `00-input/`（不改原文件，重名自动编号） |
+| `studioc.py format <项目> [--aspect 9:16] [--duration 60\|0] [--platforms ...]` | 改画幅、时长（`0` 清空）或发布平台 |
+| `studioc.py estimate <项目>` | 按配音、口播、音频或稿子字数（4.5 字/秒）估片长 |
+| `studioc.py set <项目> <模块> todo\|doing\|done\|skip\|back [--skill ...] [--addons ...] [--progress 0.4]` | 改模块状态并刷新进度页 |
+| `studioc.py log <项目> <模块> <skill> [--in ...] [--out ...] [--note "..."]` | 往 `log.jsonl` 追记一步 |
+| `studioc.py check <项目> [模块 ...] [--deep]` | 检查文件格式；`--deep` 用 ffprobe/ffmpeg 查画幅、时长、响度和黑屏 |
+| `studioc.py ask / answer <项目> ...` | 子 skill 记待问问题 / 总包写回用户回答 |
+| `studioc.py prefer [<模块> <skill> [--addons ...] \| --clear <模块>]` | 查看或记下每个模块的默认 skill（`temp-voice` 不让记成默认） |
+| `studioc.py recipe <项目> "<配方名>"` | 把这次的模块组合存进 `recipes/<名>.json` |
+| `studioc.py doctor [--fix] [--only <skill> ...]` | 查环境，加 `--fix` 走国内镜像自动装 |
+| `studioc.py progress <项目>` · `version` | 刷新进度页 / 看当前版本 |
 
 <details>
-<summary><strong>环境变量配置参考（点击展开）</strong></summary>
+<summary><strong>环境变量参考（点击展开）</strong></summary>
 
-所有本机敏感凭据与路径均通过环境变量传入，严禁写入对话或仓库文件。`v0.7.0` 环境变量统一使用 `STUDIOC_*` 前缀，并自动向后兼容旧 `STUDIO_*` 变量与旧默认目录：
+密钥和本机路径走环境变量，不写进代码也不贴进对话。`v0.7.0` 统一用 `STUDIOC_*`，同时自动认旧的 `STUDIO_*` 变量和旧默认目录：
 
-| 环境变量 | 所属模块 | 说明 |
+| 环境变量 | 谁用 | 干什么 |
 | :--- | :---: | :--- |
-| `DOUBAO_API_KEY` | `03 api-voice` | 火山引擎新版控制台语音合成 API Key（旧版使用 `DOUBAO_APP_ID` + `DOUBAO_ACCESS_KEY`） |
-| `DOUBAO_VOICE` | `03 api-voice` | 音色 ID（本人复刻音色通常以 `S_` 开头） |
-| `DOUBAO_RESOURCE` | `03 api-voice` | 可选，默认 `S_` 开头自动选 `seed-icl-2.0`，其余 `seed-tts-2.0` |
-| `WHISPER_MODEL` | `02 / 03` | `faster-whisper` 语音识别模型名，默认 `large-v3` |
-| `STUDIOC_CACHE_DIR` | `04 bgm` | 曲库目录与配乐缓存路径（兼容 `STUDIO_CACHE_DIR`） |
-| `STUDIOC_BROWSER_DIR` | `08 publish-fill` | 专用发布浏览器配置与登录态目录（兼容 `STUDIO_BROWSER_DIR`） |
-| `STUDIOC_BROWSER` | `08 publish-fill` | 指定本机 Chrome / Edge 可执行路径（兼容 `STUDIO_BROWSER`） |
-| `STUDIOC_BROWSER_PROXY` | `08 publish-fill` | 默认直连（`--no-proxy-server`），设为 `system` 跟随系统代理（兼容 `STUDIO_BROWSER_PROXY`） |
+| `DOUBAO_API_KEY` | `03 api-voice` | 火山引擎新版控制台 API Key（旧版用 `DOUBAO_APP_ID` + `DOUBAO_ACCESS_KEY`） |
+| `DOUBAO_VOICE` | `03 api-voice` | 音色 ID（本人复刻音色一般以 `S_` 开头） |
+| `DOUBAO_RESOURCE` | `03 api-voice` | 可不设；`S_` 开头默认用 `seed-icl-2.0`，其余用 `seed-tts-2.0` |
+| `WHISPER_MODEL` | `02 / 03` | `faster-whisper` 模型名，默认 `large-v3` |
+| `STUDIOC_CACHE_DIR` | `04 bgm` | 曲库目录和配乐缓存（兼容 `STUDIO_CACHE_DIR`） |
+| `STUDIOC_BROWSER_DIR` | `08 publish-fill` | 专用发布浏览器的登录态目录（兼容 `STUDIO_BROWSER_DIR`） |
+| `STUDIOC_BROWSER` | `08 publish-fill` | 指定本机 Chrome / Edge 路径（兼容 `STUDIO_BROWSER`） |
+| `STUDIOC_BROWSER_PROXY` | `08 publish-fill` | 默认不走代理，设 `system` 跟系统代理（兼容 `STUDIO_BROWSER_PROXY`） |
 
 </details>
 
 ---
 
-## 仓库结构
+## 更新 Studio C 和当前状态
 
-```text
-studioc/                        ← 整个文件夹即总包 Skill 本体，拷进 Agent skills 目录即可使用
-├── SKILL.md                    总包主入口：调度规则、铁规矩与用户交互边界
-├── README.md                   Skill 包内快速导航
-├── CHANGELOG.md                版本变更记录（当前 v0.7.0）
-├── TODO.md                     进行中与计划事项
-├── config.json                 用户项目根目录与已确认的默认选择
-├── registry.json               已接入 Skill 注册表与依赖声明
-├── engine/studioc.py           零依赖调度与校验引擎
-├── assets/progress.html        项目实时进度页模板
-├── adapters/                   第三方/老 Skill 自动格式转换层
-├── recipes/                    可复用生产配方
-├── references/                 spec.md · modules.md · intake.md · shots-template.md · review.md
-└── modules/                    01-topic … 08-publish（含 10 个内置 Skill）
-docs/assets/                    README 视觉资源（Light / Dark 自适应）
-SPEC.md                         studio/1 契约总览与索引
-CONTRIBUTING.md                 模块 / 风格 Skill / Adapter 开发与接入指南
-DESIGN.md                       早期架构设计留档
-LICENSE                         MIT 开源许可
-```
+### 更新时动什么、不动什么
 
----
+拿到新版后对 Agent 说「更新 Studio C」：
 
-## 升级策略与版本路线
+- **换掉**：`SKILL.md`、`CHANGELOG.md`、`engine/`、`references/`、`assets/`
+- **不动**：`config.json`、`registry.json`、`env.json`、`modules/`、`adapters/`、`recipes/`，以及你的所有项目和 `_profiles/`
 
-### 安全升级
+### 当前状态（`v0.7.0`）
 
-获取新版 Studio C 后，只需对 Agent 说「更新 Studio C」：
+- [x] `02-script`：`spoken-script`（风格档案、写稿、整理原稿、口播转稿、lint）
+- [x] `03-voice`：`host-polish`、`api-voice`（豆包实测通过）、`temp-voice`（终审与发布硬拦）
+- [x] `04-assets`：`cn-sourcing` + `footage` + `news-snap` + `bgm`（国内直连、出处授权、CC BY 自动署名）
+- [x] `07-compliance`：`publish-check`（37 条规则核实至 `2026-12-01`）
+- [x] `08-publish`：`publish-fill`（抖音/B站/视频号自动填、小红书手动交接、X 文字当先）
+- [ ] 把 `wallstreet-explainer` 完整接进 `05-edit`，用真口播从 `00` 跑到 `08`
+- [ ] 重新设计 `assets/progress.html` 进度页
+- [ ] 接入 `01-topic` 和 `06-cover` 默认主 skill
 
-- **替换**：`SKILL.md`、`CHANGELOG.md`、`engine/`、`references/`、`assets/`
-- **完整保留**：`config.json`、`registry.json`、`env.json`、`modules/`、`adapters/`、`recipes/`，以及所有项目文件夹和账号风格档案（`_profiles/`）
-
-### 当前状态与路线图（`v0.7.0`）
-
-- [x] `02-script` 口播写稿 / ASR 转稿 / 账号风格档案（`spoken-script`）
-- [x] `03-voice` 真人口播精修（`host-polish`）、火山豆包正式配音（`api-voice`）、临时占位音（`temp-voice`）及临时音色全链路硬拦截
-- [x] `04-assets` 国内直连素材检索（`cn-sourcing`）、实拍截段（`footage`）、原文截图量框（`news-snap`）、公开曲库配乐与署名（`bgm`）
-- [x] `07-compliance` 双阶段合规自查（`publish-check`，37 条规则核实至 `2026-12-01`）
-- [x] `08-publish` 抖音 / B站 / 视频号自动填 + 小红书手动交接 + X 文字当先交接（`publish-fill`）
-- [x] `v0.7.0` 正式更名 Studio C（`studioc`），保持 `studio/1` 契约与环境变量向后兼容
-- [ ] 将 `wallstreet-explainer` 完整接入 `05-edit` 并跑通 `00 → 08` 真人口播端到端样片
-- [ ] 全新视觉版 `assets/progress.html` 进度看板
-- [ ] 接入 `01-topic`（对标拆解/选题）、`06-cover`（封面与标题包装）默认主 Skill
-- [ ] 审片记录自动回写至各风格的验证档案
-
-完整历史见 [**studioc/CHANGELOG.md**](studioc/CHANGELOG.md) 与 [**studioc/TODO.md**](studioc/TODO.md)。
+完整记录见 [**studioc/CHANGELOG.md**](studioc/CHANGELOG.md) 和 [**studioc/TODO.md**](studioc/TODO.md)。
 
 ---
 
-## 许可、合规声明与联系
+## 许可、致谢与联系
 
-- **开源协议**：本项目核心代码与文档采用 [MIT License](LICENSE)。
+- **许可**：[MIT License](LICENSE)。
 - **第三方致谢**：
-  - `publish-check` 的证据链审计思路参考自 `xilo-guoshen`（MIT），详见 [`studioc/modules/07-compliance/publish-check/NOTICE.md`](studioc/modules/07-compliance/publish-check/NOTICE.md)；
-  - `publish-fill` 抖音页面表单结构参考自 `social-auto-upload`（MIT）并按「只填不发、回读核对」原则重写，详见 [`studioc/modules/08-publish/publish-fill/NOTICE.md`](studioc/modules/08-publish/publish-fill/NOTICE.md)。
-- **使用责任声明**：声音克隆/配音仅限本人或取得书面授权的声音；引用素材授权与最终发布内容的合法合规责任由创作者本人承担，Studio C 的合规检查仅作辅助自查、不构成法律意见或过审保证。
-- **联系作者**：微信 `Yangdavee`（添加请备注来意） · GitHub [@HeyChengC](https://github.com/HeyChengC)
+  - `publish-check` 的检查思路参考了 `xilo-guoshen`（MIT），见 [`studioc/modules/07-compliance/publish-check/NOTICE.md`](studioc/modules/07-compliance/publish-check/NOTICE.md)；
+  - `publish-fill` 抖音发布页的页面结构参考了 `social-auto-upload`（MIT）并按「只填不发、回读核对」重写，见 [`studioc/modules/08-publish/publish-fill/NOTICE.md`](studioc/modules/08-publish/publish-fill/NOTICE.md)。
+- **说明**：配音只用本人或拿到授权的声音；素材授权和最终发布内容的合规责任由使用者自己承担，合规检查只作发布前自查，不保证过审。
+- **联系**：微信 `Yangdavee`（加的时候备注来意） · GitHub [@HeyChengC](https://github.com/HeyChengC)
