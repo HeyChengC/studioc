@@ -8,3 +8,9 @@ tools/out/
 tools/ledger.csv
 __pycache__/
 *.pyc
+
+# 风格 skill 的本机依赖和缓存
+**/node_modules/
+**/.cache/
+studio/modules/05-edit/*/scripts/local.json
+studioc/modules/05-edit/*/scripts/local.json

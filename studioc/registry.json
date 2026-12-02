@@ -114,6 +114,26 @@
    "note": "配乐：按稿子定情绪和长度，从 Mixkit、incompetech 找授权清楚的曲子，登记授权和署名，截到片长"
   },
   {
+   "name": "lawbrief",
+   "module": "05-edit",
+   "role": "main",
+   "kind": "style",
+   "path": "modules/05-edit/lawbrief",
+   "adapter": null,
+   "needs": [
+    "node>=18",
+    "ffmpeg",
+    "ffprobe",
+    "npm:modules/05-edit/lawbrief",
+    "chromium:modules/05-edit/lawbrief",
+    "py:faster_whisper=faster-whisper",
+    "py:numpy"
+   ],
+   "version": "0.2.0",
+   "checked": "2026-12-02",
+   "note": "法律简报风 9:16 竖屏剪辑出片：粗宋网格、条款/对比/流程/分屏/时间轴/贴纸/砸章，真人口播与纯配音双模式"
+  },
+  {
    "name": "publish-check",
    "module": "07-compliance",
    "role": "main",
