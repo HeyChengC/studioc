@@ -166,7 +166,7 @@
     "py:faster_whisper=faster-whisper",
     "py:numpy"
    ],
-   "version": "0.5.2",
+   "version": "0.5.3",
    "checked": "2026-12-02",
    "note": "法律简报风 9:16 竖屏剪辑出片：粗宋网格 + 主角级视觉语义大片（巨幅撕裂/机械天平/主体分流/切割落锁/闯关吐纸/真笔书写）+ 虚拟镜头定制舞台（law-rig）+ 文案实时造图造骨（gen_img + rig_prep）+ 长视频分段编排/断点续渲/去重混音 + 真实 CC0 拟音"
   },
