@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0.8.1（2026-12-03）
+- 06 封面·标题·标签接入原生主 skill **`cover`**（`modules/06-cover/cover`，v1.0.0）：
+  - 融合 `create-action-covers` 动作感构图与少字层级方法论，补齐可执行双轨工具链：
+    - 轨 1（默认 0 元）：`frames.py` 从成片/口播智能抽清晰帧 + ASCII 联系表；`render.py`（Playwright 4 套母版 `action`/`editorial`/`wallstreet`/`clean` × 6 种比例独立重构、焦点防切头与避让、Pillow 自动吸色、可选 `cutout` 人压字、DOM 像素自检 + 160px 手机缩略图联系表）
+    - 轨 2（可选动作人物生图）：`gen_bg.py` 严格三层本机隔离配置（环境变量 → 仓库外 `%LOCALAPPDATA%\studioc\image_api.json` → `.gitignore` 拉黑的 `local.json`，仓库仅留全空 `local.example.json`），不加 `--yes` 只报价脱敏返码 `2`，生成后自动登记 `04-assets/sources.json`（`generated`）供 07 识别 AI 声明
+  - `meta.py` 补齐五平台（抖音/小红书/B站/微信视频号/X，附 YouTube/公众号速查）封面比例推算、标题/视频号短标题（6–16 加权与符号白名单）/X 加权正文/标签强校验与 `06-cover/copy.md` 导出
+- `engine/studioc.py`：`c_cover` 同步支持校验 `per_platform.channels.short_title`（中 1 英数 0.5 加权 6–16 字及符号白名单），与 06/08 校验口径 100% 统一；`.gitignore` 拉黑 `06-cover/**/local.json`、`studioc/env.json` 与 `studioc/recipes/*.json`
+
 ## 0.8.0（2026-12-02）
 - 全套内置 skill 按方案 A 工位词头分层完成无横杠改名：
   - `02-script`：`spoken-script` → `script`

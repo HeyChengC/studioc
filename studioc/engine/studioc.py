@@ -22,7 +22,7 @@
 import argparse, datetime, json, os, re, sys, time
 
 SPEC = 'studio/1'
-VERSION = '0.8.0'
+VERSION = '0.8.1'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = [('01-topic', '选题'), ('02-script', '写稿'), ('03-voice', '配音'), ('04-assets', '素材'),
            ('05-edit', '剪辑出片'), ('06-cover', '封面·标题·标签'), ('07-compliance', '合规审核'), ('08-publish', '待发布')]
@@ -730,6 +730,15 @@ def c_cover(proj, E, W, deep):
         if p == 'x':
             if not str(pinfo.get('text') or '').strip():
                 W.append('目标平台含 X，但 per_platform.x.text 还没写正文')
+            continue
+        if p == 'channels':
+            pt = str(pinfo.get('short_title') or pinfo.get('title') or base_title or '').strip()
+            wt = sum(0.5 if ord(ch) < 128 else 1.0 for ch in pt)
+            if wt < 6 or wt > 16:
+                W.append('channels 短标题加权 %.1f 字不在 6–16 字范围，在 per_platform.channels.short_title 调整' % wt)
+            bad = sorted(set(ch for ch in pt if not (ch.isalnum() or ch == ' ' or ch in '《》“”：+？%℃')))
+            if bad:
+                W.append('channels 短标题含不支持的符号（%s），仅支持《》“”：+？%%℃和空格' % ''.join(bad))
             continue
         cap = PLATFORMS.get(p)
         pt = str(pinfo.get('title') or base_title or '')

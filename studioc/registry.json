@@ -186,6 +186,27 @@
    "note": "真录音效外接（github:vibe-motion/sound）：按下载量、评分、录音设备描述与 CC0/BY 许可从 Freesound 检索下载实录拟音；配套 adapters/sound.md + sound.py 自动转 48k WAV 并登记 sources.json"
   },
   {
+   "name": "cover",
+   "module": "06-cover",
+   "role": "main",
+   "kind": null,
+   "path": "modules/06-cover/cover",
+   "adapter": null,
+   "needs": [
+    "ffmpeg",
+    "ffprobe",
+    "py:PIL=Pillow",
+    {
+     "need": "py:playwright",
+     "hint": "代码渲染封面（没装 Chromium 时自动退回本机 Edge 或 Chrome）"
+    },
+    "chromium"
+   ],
+   "version": "1.0.0",
+   "checked": "2026-12-03",
+   "note": "封面·标题·标签：双轨合一（0 元视频抽帧再处理 + Playwright 4 套母版/6 画幅代码叠字与缩略图联系表；支持动作感人物锁脸生图本地 API 包装，先报价再调且零密钥入库）；配套五平台标题/视频号短标题/X 正文/标签强校验"
+  },
+  {
    "name": "check",
    "module": "07-compliance",
    "role": "main",

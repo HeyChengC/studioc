@@ -58,7 +58,7 @@ Studio C 的做法很简单：把整条流程切成 **8 个模块**，配一个�
 
 ## 8 个模块和内置 Skill
 
-`v0.8.0` 自带 **10 个能直接干活的 skill**，选题、风格剪辑和封面留给用户按口味自己接：
+`v0.8.1` 已内置 **14 个原生与外接 skill**（覆盖 02–08 全链路，含 `wallstreet`/`lawbrief` 两套 05 风格与 `06 cover` 封面标题标签，01 选题留给按行业接入）：
 
 | 模块 | 干什么 | 产出（见 [`SPEC.md`](SPEC.md)） | 内置 Skill | 角色 | 做什么 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
@@ -67,7 +67,7 @@ Studio C 的做法很简单：把整条流程切成 **8 个模块**，配一个�
 | **`03-voice`** | 配音 / 口播精修 | `voice.wav`、**`words.json` ★**、`[host.mp4]` | [`voicehost`](studioc/modules/03-voice/voicehost/SKILL.md)<br>[`voiceapi`](studioc/modules/03-voice/voiceapi/SKILL.md)<br>[`voicetemp`](studioc/modules/03-voice/voicetemp/SKILL.md) | 主<br>主<br>主 | **真人口播精修**：缩停顿、复用 ASR，口头语只给建议<br>**正式配音**：豆包 TTS（先报字数问过再调，带逐字时间）<br>**临时配音**：`edge-tts` 排时间线用（终审和发布硬拦） |
 | **`04-assets`** | 找素材 | 素材文件、**`sources.json` ★** | [`media`](studioc/modules/04-assets/media/SKILL.md)<br>[`mediaclip`](studioc/modules/04-assets/addons/mediaclip/SKILL.md)<br>[`medianews`](studioc/modules/04-assets/addons/medianews/SKILL.md)<br>[`mediabgm`](studioc/modules/04-assets/addons/mediabgm/SKILL.md) | 主<br>外接<br>外接<br>外接 | **国内找素材**：人民网、B站、巨潮公告直连搜索和授权判断<br>**实拍视频**：只下要用的几秒、联系表、切点、原帧率抽帧<br>**新闻截图**：去悬浮条、等字体、量关键句的框<br>**配乐**：Mixkit / incompetech 选曲，记授权和 CC BY 署名，截长度 |
 | **`05-edit`** | **剪辑出片** | `shots.md`、`film.mp4`、`review.json` | *核心风格*<br>（可接 [`wallstreet-explainer`](https://github.com/HeyChengC/wallstreet-explainer)） | 主 + 外接 | 固定三步：写分镜表 → 风格 skill 出片 → 统一审片（`-14 LUFS` / 安全区 / 无黑屏，不过退回改，最多三轮） |
-| **`06-cover`** | 封面·标题·标签 | `cover_*.png`、`meta.json` | *自选接入* | 主 | 出几版给用户挑；按目标平台检查标题字数和 X 正文 |
+| **`06-cover`** | 封面·标题·标签 | `cover_*.png`、`meta.json`、`copy.md` | [`cover`](studioc/modules/06-cover/cover/SKILL.md) | 主 | 视频抽帧再处理 + Playwright 4 套母版/6 画幅叠字与 160px 缩略图联系表；支持可选本机隔离生图 API 做动作感封面；五平台标题/视频号短标题/X 正文/标签强校验 |
 | **`07-compliance`** | 合规审核 | `issues.json`、`report.md` | [`check`](studioc/modules/07-compliance/check/SKILL.md) | 主 | 稿子写完和发布前各查一次；37 条法规/平台规则（核实至 `2026-12-01`）；抽帧拼联系表 + OCR；拦截临时音色和禁商配乐 |
 | **`08-publish`** | 待发布 | `<平台>.json` | [`publish`](studioc/modules/08-publish/publish/SKILL.md) | 主 | 抖音 / B站 / 视频号自动填并回读核对；小红书手动交接；X 文字当先交接；自动把 `x_credit` 署名加到简介末尾；**不点发布** |
 

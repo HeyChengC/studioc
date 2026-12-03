@@ -14,3 +14,7 @@ __pycache__/
 **/.cache/
 studio/modules/05-edit/*/scripts/local.json
 studioc/modules/05-edit/*/scripts/local.json
+studioc/modules/06-cover/*/scripts/local.json
+studioc/modules/06-cover/*/*/scripts/local.json
+studioc/env.json
+studioc/recipes/*.json
