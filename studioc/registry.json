@@ -166,9 +166,9 @@
     "py:faster_whisper=faster-whisper",
     "py:numpy"
    ],
-   "version": "0.4.0",
+   "version": "0.5.0",
    "checked": "2026-12-02",
-   "note": "法律简报风 9:16 竖屏剪辑出片：粗宋网格、多贴纸骨骼零件动画引擎（law-rig）+ 语义物理动画（房产证劈半落锁旋转钥匙/打印机吐纸撞闸/真钢笔按笔尖写字涂改/双见证人逐页签核）+ 真实 CC0 拟音，真人口播与纯配音双模式"
+   "note": "法律简报风 9:16 竖屏剪辑出片：粗宋网格 + 主角级视觉语义大片（巨幅撕裂 law-tear / 机械天平 law-balance / 主体分流 law-flow-split / 切割落锁 / 闯关吐纸 / 真笔书写）+ 虚拟镜头定制舞台（law-rig）+ 文案实时造图造骨（gen_img + rig_prep）+ 真实 CC0 拟音"
   },
   {
    "name": "sound",
