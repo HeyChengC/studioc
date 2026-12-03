@@ -1,6 +1,6 @@
 # 声音与混音（05-edit 职责）
 
-> 边界说明：写稿归 `02-script`，配音、真人口播精修与逐字时间轴 `03-voice/words.json` 归 `03-voice`，寻找与授权登记 BGM 归 `04-assets/addons/bgm`。**05-edit 只负责音效合成、配乐让路与多轨混音定型到 -14 LUFS。**
+> 边界说明：写稿归 `02-script`，配音、真人口播精修与逐字时间轴 `03-voice/words.json` 归 `03-voice`，寻找与授权登记 BGM 归 `04-assets/addons/mediabgm`。**05-edit 只负责音效合成、配乐让路与多轨混音定型到 -14 LUFS。**
 > **声音授权底线**：正式配音只用用户本人的声音，或者拿到本人授权的声音。如果 `03-voice/words.json` 标记了 `x_tts.temp: true`，05 可先出预览片，但正式交片与发布前必须退回 `03-voice` 换成正式配音再重渲。
 
 ## 人声与原声总线
@@ -31,7 +31,7 @@
 
 ## 配乐（BGM）与侧链让路
 
-- 配乐文件来自 `04-assets/audio/`（由 `04-assets/addons/bgm` 下载、登记授权与署名并裁好长度），在 `05-edit/work/sfx.json` 的 `bed.file` 直接写相对项目根目录的路径（如 `"04-assets/audio/explain_fit.wav"`）。
+- 配乐文件来自 `04-assets/audio/`（由 `04-assets/addons/mediabgm` 下载、登记授权与署名并裁好长度），在 `05-edit/work/sfx.json` 的 `bed.file` 直接写相对项目根目录的路径（如 `"04-assets/audio/explain_fit.wav"`）。
 - `mix.py` 默认把配乐压在人声下面（`gain` 一般 `-15` 到 `-18 dB`），并用 `sidechaincompress` 在人声出现时自动压低配乐、片名期间抬高（`lift_title`）。
 - 若不需要配乐（纯干声或计划到平台 App 内加官方曲库），把 `sfx.json` 的 `"bed"` 设为 `null`。
 

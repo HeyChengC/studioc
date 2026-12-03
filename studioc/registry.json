@@ -2,37 +2,37 @@
  "spec": "studio/1",
  "skills": [
   {
-   "name": "spoken-script",
+   "name": "script",
    "module": "02-script",
    "role": "main",
    "kind": null,
-   "path": "modules/02-script/spoken-script",
+   "path": "modules/02-script/script",
    "adapter": null,
    "needs": [],
    "version": "1.0.0",
-   "checked": "2026-12-01",
+   "checked": "2026-12-02",
    "note": "写稿：账号风格档案、写稿、整理用户给的稿子、按意见改稿"
   },
   {
-   "name": "temp-voice",
+   "name": "voicetemp",
    "module": "03-voice",
    "role": "main",
    "kind": null,
-   "path": "modules/03-voice/temp-voice",
+   "path": "modules/03-voice/voicetemp",
    "adapter": null,
    "needs": [
     "py:edge_tts=edge-tts"
    ],
    "version": "1.0.0",
-   "checked": "2026-12-01",
+   "checked": "2026-12-02",
    "note": "临时配音：edge-tts 通用音色，给画面排时间用，交片前换正式配音"
   },
   {
-   "name": "host-polish",
+   "name": "voicehost",
    "module": "03-voice",
    "role": "main",
    "kind": null,
-   "path": "modules/03-voice/host-polish",
+   "path": "modules/03-voice/voicehost",
    "adapter": null,
    "needs": [
     "py:faster_whisper=faster-whisper",
@@ -40,39 +40,39 @@
     "ffprobe"
    ],
    "version": "1.0.0",
-   "checked": "2026-12-01",
+   "checked": "2026-12-02",
    "note": "真人口播精修：缩停顿、逐字对齐；口头语和重复只给建议"
   },
   {
-   "name": "api-voice",
+   "name": "voiceapi",
    "module": "03-voice",
    "role": "main",
    "kind": null,
-   "path": "modules/03-voice/api-voice",
+   "path": "modules/03-voice/voiceapi",
    "adapter": null,
    "needs": [],
    "version": "1.0.0",
-   "checked": "2026-12-01",
+   "checked": "2026-12-02",
    "note": "正式配音：调语音合成接口（先接豆包），用户本人声音做的音色；先报字数、问过再调；逐字时间用接口的，没有就识别对齐"
   },
   {
-   "name": "cn-sourcing",
+   "name": "media",
    "module": "04-assets",
    "role": "main",
    "kind": null,
-   "path": "modules/04-assets/cn-sourcing",
+   "path": "modules/04-assets/media",
    "adapter": null,
    "needs": [],
    "version": "1.0.0",
-   "checked": "2026-12-01",
+   "checked": "2026-12-02",
    "note": "国内找素材：按句列需求，国内直连的官方来源优先；新闻、B站、公告三个搜索入口；授权判断"
   },
   {
-   "name": "footage",
+   "name": "mediaclip",
    "module": "04-assets",
    "role": "addon",
    "kind": null,
-   "path": "modules/04-assets/addons/footage",
+   "path": "modules/04-assets/addons/mediaclip",
    "adapter": null,
    "needs": [
     "py:yt_dlp=yt-dlp",
@@ -80,37 +80,37 @@
     "ffprobe"
    ],
    "version": "1.0.0",
-   "checked": "2026-12-01",
+   "checked": "2026-12-02",
    "note": "实拍视频：B站直连搜索、只下一段、联系表、切点、抽帧、原声响度；自动登记出处"
   },
   {
-   "name": "news-snap",
+   "name": "medianews",
    "module": "04-assets",
    "role": "addon",
    "kind": null,
-   "path": "modules/04-assets/addons/news-snap",
+   "path": "modules/04-assets/addons/medianews",
    "adapter": null,
    "needs": [
     "py:playwright",
     "chromium"
    ],
    "version": "1.0.0",
-   "checked": "2026-12-01",
+   "checked": "2026-12-02",
    "note": "新闻原文截图：去悬浮条、等字体、量关键句的框；自动登记出处"
   },
   {
-   "name": "bgm",
+   "name": "mediabgm",
    "module": "04-assets",
    "role": "addon",
    "kind": null,
-   "path": "modules/04-assets/addons/bgm",
+   "path": "modules/04-assets/addons/mediabgm",
    "adapter": null,
    "needs": [
     "ffmpeg",
     "ffprobe"
    ],
    "version": "1.0.0",
-   "checked": "2026-12-01",
+   "checked": "2026-12-02",
    "note": "配乐：按稿子定情绪和长度，从 Mixkit、incompetech 找授权清楚的曲子，登记授权和署名，截到片长"
   },
   {
@@ -166,7 +166,7 @@
     "py:faster_whisper=faster-whisper",
     "py:numpy"
    ],
-   "version": "0.5.1",
+   "version": "0.5.2",
    "checked": "2026-12-02",
    "note": "法律简报风 9:16 竖屏剪辑出片：粗宋网格 + 主角级视觉语义大片（巨幅撕裂/机械天平/主体分流/切割落锁/闯关吐纸/真笔书写）+ 虚拟镜头定制舞台（law-rig）+ 文案实时造图造骨（gen_img + rig_prep）+ 长视频分段编排/断点续渲/去重混音 + 真实 CC0 拟音"
   },
@@ -186,26 +186,26 @@
    "note": "真录音效外接（github:vibe-motion/sound）：按下载量、评分、录音设备描述与 CC0/BY 许可从 Freesound 检索下载实录拟音；配套 adapters/sound.md + sound.py 自动转 48k WAV 并登记 sources.json"
   },
   {
-   "name": "publish-check",
+   "name": "check",
    "module": "07-compliance",
    "role": "main",
    "kind": null,
-   "path": "modules/07-compliance/publish-check",
+   "path": "modules/07-compliance/check",
    "adapter": null,
    "needs": [
     "ffmpeg",
     "ffprobe"
    ],
    "version": "1.0.0",
-   "checked": "2026-12-01",
+   "checked": "2026-12-02",
    "note": "发布前自查：稿子阶段、发布前各查一次"
   },
   {
-   "name": "publish-fill",
+   "name": "publish",
    "module": "08-publish",
    "role": "main",
    "kind": null,
-   "path": "modules/08-publish/publish-fill",
+   "path": "modules/08-publish/publish",
    "adapter": null,
    "needs": [
     {
@@ -214,7 +214,7 @@
     }
    ],
    "version": "1.0.0",
-   "checked": "2026-12-01",
+   "checked": "2026-12-02",
    "note": "待发布：抖音、B站、视频号自动填到发布前（专用浏览器、用户自己扫码），小红书手动交接，X 在用户自己浏览器交接（文字当先）；不点发布"
   }
  ]

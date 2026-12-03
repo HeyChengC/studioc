@@ -15,7 +15,7 @@
 
 | Skill | 角色 | 做什么 | 入口 |
 | :--- | :---: | :--- | :--- |
-| **`spoken-script`** | 主 | 维护账号口播风格档案（`<projects_root>/_profiles/<账号>/spoken.md`）；从零写稿、整理原稿、`transcribe.py` 口播/音频转稿、按意见只改受影响的句子（`id` 不变）、`lint.py` 查表达毛病和长句 | [`spoken-script/SKILL.md`](spoken-script/SKILL.md) |
+| **`script`** | 主 | 维护账号口播风格档案（`<projects_root>/_profiles/<账号>/spoken.md`）；从零写稿、整理原稿、`transcribe.py` 口播/音频转稿、按意见只改受影响的句子（`id` 不变）、`lint.py` 查表达毛病和长句 | [`script/SKILL.md`](script/SKILL.md) |
 
 ## 外接增强
 

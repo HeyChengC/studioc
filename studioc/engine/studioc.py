@@ -22,7 +22,7 @@
 import argparse, datetime, json, os, re, sys, time
 
 SPEC = 'studio/1'
-VERSION = '0.7.2'
+VERSION = '0.8.0'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = [('01-topic', '选题'), ('02-script', '写稿'), ('03-voice', '配音'), ('04-assets', '素材'),
            ('05-edit', '剪辑出片'), ('06-cover', '封面·标题·标签'), ('07-compliance', '合规审核'), ('08-publish', '待发布')]
@@ -32,6 +32,18 @@ GOALS = ['film', 'cover', 'publish']
 PLATFORMS = {'douyin': 30, 'xiaohongshu': 20, 'bilibili': 80, 'channels': 16, 'x': None}
 PLAT_ALIAS = {'dy': 'douyin', 'xhs': 'xiaohongshu', 'bili': 'bilibili', 'wechat_channels': 'channels',
               'shipinhao': 'channels', 'twitter': 'x'}
+SKILL_ALIASES = {
+    'spoken-script': 'script',
+    'api-voice': 'voiceapi',
+    'host-polish': 'voicehost',
+    'temp-voice': 'voicetemp',
+    'cn-sourcing': 'media',
+    'footage': 'mediaclip',
+    'news-snap': 'medianews',
+    'bgm': 'mediabgm',
+    'publish-check': 'check',
+    'publish-fill': 'publish',
+}
 STATUS = ['todo', 'doing', 'done', 'skip', 'back']
 LEVELS = ['block', 'warn', 'info']
 WHERE = ['script', 'subtitle', 'frame', 'cover', 'title', 'tag', 'audio', 'desc', 'asset']
@@ -174,6 +186,35 @@ def _parse_platforms(plats):
     return list(dict.fromkeys(ps))
 
 
+def _canon_skill(name):
+    if not isinstance(name, str):
+        return name
+    s = name.strip()
+    return SKILL_ALIASES.get(s, s)
+
+
+def _canon_addons(adds):
+    out = []
+    for a in adds or []:
+        ca = _canon_skill(a) if isinstance(a, str) else a
+        if ca and ca not in out:
+            out.append(ca)
+    return out
+
+
+def _canon_recipe_entry(v):
+    if isinstance(v, str):
+        return _canon_skill(v)
+    if isinstance(v, dict):
+        nv = dict(v)
+        if isinstance(nv.get('main'), str):
+            nv['main'] = _canon_skill(nv['main'])
+        if isinstance(nv.get('addons'), list):
+            nv['addons'] = _canon_addons(nv['addons'])
+        return nv
+    return v
+
+
 def _reg_skills():
     reg = rj(os.path.join(ROOT, 'registry.json'), {})
     return [s for s in (reg.get('skills') or []) if isinstance(s, dict)] if isinstance(reg, dict) else []
@@ -182,15 +223,16 @@ def _reg_skills():
 def _check_skill_reg(m, skill, strict=False):
     if not skill or skill == 'manual':
         return
+    cskill = _canon_skill(skill)
     sks = _reg_skills()
-    hit = next((s for s in sks if s.get('name') == skill), None)
+    hit = next((s for s in sks if _canon_skill(s.get('name')) == cskill), None)
     if hit and hit.get('module') != m:
-        raise SystemExit('skill "%s" 属于模块 %s，不属于 %s' % (skill, hit.get('module'), m))
+        raise SystemExit('skill "%s" 属于模块 %s，不属于 %s' % (cskill, hit.get('module'), m))
     if not hit:
         if strict:
             avail = [s.get('name') for s in sks if s.get('module') == m]
-            raise SystemExit('registry.json 里没有 "%s"（%s 可用：%s）' % (skill, m, '、'.join(avail) or '暂无'))
-        print('! 注意：registry.json 里没有 "%s"（如属自用或临时标记可忽略）' % skill)
+            raise SystemExit('registry.json 里没有 "%s"（%s 可用：%s）' % (cskill, m, '、'.join(avail) or '暂无'))
+        print('! 注意：registry.json 里没有 "%s"（如属自用或临时标记可忽略）' % cskill)
 
 
 # ---------- new / add / set / log ----------
@@ -255,14 +297,19 @@ def _set(proj, m, status, skill=None, addons=None, note=None, progress=None):
     m = mod(m)
     old_st = pj['status'].get(m)
     pj['status'][m] = status
+    if skill is not None:
+        skill = _canon_skill(skill)
     if skill:
         _check_skill_reg(m, skill, strict=False)
-    cur = pj['recipe'].get(m)
+    cur = _canon_recipe_entry(pj['recipe'].get(m))
     cur_main = cur.get('main') if isinstance(cur, dict) else (cur if isinstance(cur, str) else None)
     cur_adds = list(cur.get('addons') or []) if isinstance(cur, dict) else []
     if skill is not None or addons is not None:
         main_s = skill if skill is not None else cur_main
-        adds = [a.strip() for a in addons.split(',') if a.strip()] if addons is not None else cur_adds
+        adds = _canon_addons(a.strip() for a in addons.split(',') if a.strip()) if addons is not None else cur_adds
+        if addons is not None:
+            for a in adds:
+                _check_skill_reg(m, a, strict=False)
         if main_s:
             pj['recipe'][m] = {'main': main_s, 'addons': adds} if adds else main_s
         elif adds:
@@ -292,7 +339,7 @@ def _set(proj, m, status, skill=None, addons=None, note=None, progress=None):
 
 def _log(proj, m, skill, ins, outs, ok=True, note='', version=None):
     load(proj)
-    rec = {'t': now(), 'module': mod(m), 'skill': skill, 'version': version,
+    rec = {'t': now(), 'module': mod(m), 'skill': _canon_skill(skill), 'version': version,
            'in': ins or [], 'out': outs or [], 'ok': ok, 'note': note}
     with open(P(proj, 'log.jsonl'), 'a', encoding='utf-8') as f:
         f.write(json.dumps(rec, ensure_ascii=False) + '\n')
@@ -827,7 +874,7 @@ def _refresh(proj):
     q = q if isinstance(q, list) else []
     mods = []
     for k, name in MODULES:
-        r = pj['recipe'].get(k)
+        r = _canon_recipe_entry(pj['recipe'].get(k))
         st = pj['status'].get(k, 'todo')
         live = pj['live'].get(k, {})
         d = P(proj, k)
@@ -858,8 +905,9 @@ def cmd_recipe(proj, name):
     fmt = dict(pj.get('format') or {})
     if any(it.get('kind') in ('host', 'audio', 'script') for it in pj.get('input', []) if isinstance(it, dict)):
         fmt.pop('duration', None)
+    rec = {k: _canon_recipe_entry(v) for k, v in (pj.get('recipe') or {}).items()}
     obj = {'spec': SPEC, 'name': name, 'goal': pj.get('goal'), 'format': fmt,
-           'recipe': pj['recipe'], 'skip': [k for k, _ in MODULES if pj['status'].get(k) == 'skip'],
+           'recipe': rec, 'skip': [k for k, _ in MODULES if pj['status'].get(k) == 'skip'],
            'from': pj.get('id'), 'saved': now()}
     if pj.get('platforms'):
         obj['platforms'] = pj['platforms']
@@ -901,7 +949,7 @@ def cmd_ask(proj, m, question, options=None, default=None, skill=None):
         qid = 'q%d' % (max(nums + [0]) + 1)
         if isinstance(default, str) and default.isdigit():
             default = int(default)
-        frm = '%s/%s' % (mod(m), skill) if skill else mod(m)
+        frm = '%s/%s' % (mod(m), _canon_skill(skill)) if skill else mod(m)
         q.append({'id': qid, 'from': frm, 'ask': question, 'options': options or None,
                   'default': default, 'answer': None, 'at': now()})
         wj(P(proj, 'questions.json'), q)
@@ -1137,12 +1185,25 @@ def _check_need(n):
     return r
 
 
+def _match_only(o, x, reg_names):
+    co = _canon_skill(o)
+    fors = [_canon_skill(w) for w in x['for']]
+    if co in reg_names:
+        return co in fors
+    return o in x['need'] or co in x['need'] or o in x['for'] or co in fors
+
+
 def cmd_doctor(fix=False, only=None):
     needs = _need_list()
     if only:
-        needs = [x for x in needs if any(o in x['need'] or o in x['for'] for o in only)]
-        if not needs:
+        reg_names = {_canon_skill(s.get('name')) for s in _reg_skills() if s.get('name')}
+        needs = [x for x in needs if any(_match_only(o, x, reg_names) for o in only)]
+        zero_ok = [_canon_skill(o) for o in only if _canon_skill(o) in reg_names
+                   and not any(_canon_skill(o) in [_canon_skill(w) for w in x['for']] for x in needs)]
+        if not needs and not zero_ok:
             raise SystemExit('没有匹配到依赖或 skill：%s' % '、'.join(only))
+        for sk in dict.fromkeys(zero_ok):
+            print('[好] %s  无额外依赖' % sk)
     missing = []
     for it in needs:
         n = it['need']
@@ -1194,7 +1255,7 @@ def cmd_prefer(m=None, skill=None, addons=None, clear=None):
     sks = _reg_skills()
     if m is None:
         for k, name in MODULES:
-            v = ch.get(k)
+            v = _canon_recipe_entry(ch.get(k))
             if isinstance(v, dict):
                 v = (v.get('main') or '（每条片问风格）') + ''.join(' + ' + a for a in v.get('addons') or [])
             if not v:
@@ -1208,11 +1269,13 @@ def cmd_prefer(m=None, skill=None, addons=None, clear=None):
             print('%s %s：%s' % (k, name, v))
         return 0
     m = mod(m)
-    adds = [a.strip() for a in (addons or '').split(',') if a.strip()]
+    raw_skill = skill.strip() if isinstance(skill, str) and skill.strip() else None
+    skill = _canon_skill(raw_skill) if raw_skill else None
+    adds = _canon_addons(a.strip() for a in (addons or '').split(',') if a.strip())
     if not skill and not adds:
         raise SystemExit('要写 skill 名或 --addons：prefer <模块> <skill> [--addons a,b]')
-    if m == '03-voice' and skill == 'temp-voice':
-        raise SystemExit('temp-voice 是临时占位音色，不记成默认配音；正式默认请设 api-voice 或 host-polish')
+    if m == '03-voice' and ({raw_skill, skill, *adds} & {'voicetemp', 'temp-voice'}):
+        raise SystemExit('voicetemp 是临时占位音色，不记成默认配音；正式默认请设 voiceapi 或 voicehost')
     if skill:
         _check_skill_reg(m, skill, strict=True)
     for a in adds:
@@ -1220,7 +1283,7 @@ def cmd_prefer(m=None, skill=None, addons=None, clear=None):
     if skill:
         ch[m] = {'main': skill, 'addons': adds} if adds else skill
     else:
-        cur = ch.get(m)
+        cur = _canon_recipe_entry(ch.get(m))
         cur_main = cur.get('main') if isinstance(cur, dict) else (cur if isinstance(cur, str) else None)
         ch[m] = {'main': cur_main, 'addons': adds}
     cfg['choices_at'] = now()

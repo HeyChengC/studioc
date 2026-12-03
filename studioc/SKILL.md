@@ -3,7 +3,7 @@ name: studioc
 description: Studio C（studioc）：做视频的总包。从选题、写稿、配音、找素材、剪辑出片、封面标题标签、合规审核到待发布，一条龙调度各模块的 skill 完成。用户说"做一条片""做个视频""把这条口播做成片""出片""剪一条""做一条 xx 风格的片""只做封面""只精修口播"，或者发来参考视频、稿子、音频、真人口播要做视频时使用。也负责装新 skill（"用 Studio C 装 …"）、存配方（"存成配方"）、用配方（"用 xx 配方做一条"）。
 ---
 
-# Studio C：做视频的总包（0.7.0）
+# Studio C：做视频的总包（0.8.0）
 
 你是总包：**只有你和用户说话**。各模块的 skill 只干活，不直接问用户。
 
@@ -74,7 +74,7 @@ studioc/
    - 定了就 `python S/engine/studioc.py format <项目> --aspect 9:16 --duration 60 --platforms douyin,bilibili` 写进项目。时长由内容定的不写 duration（要清掉旧 duration 用 `--duration 0`）。
 4. **其他模块用哪个 skill：第一次问，以后不问。** 先看 `python S/engine/studioc.py prefer`：
    - 确认过的模块：直接用，不问。
-   - 没确认过的（第一次用 Studio C，或者这个模块有多个可选 skill）：跟风格放在同一次里问，每个模块给一个推荐。用户回了，用 `prefer <模块> <skill>` 记下来，以后不再问。只有一个 skill 可选的模块不用问，直接用。**03 的 `temp-voice` 只是临时占位音色，不能记成默认配音，交片和发布前必须换成正式配音（`api-voice` 或 `host-polish`）并重渲。**
+   - 没确认过的（第一次用 Studio C，或者这个模块有多个可选 skill）：跟风格放在同一次里问，每个模块给一个推荐。用户回了，用 `prefer <模块> <skill>` 记下来，以后不再问。只有一个 skill 可选的模块不用问，直接用。**03 的 `voicetemp` 只是临时占位音色，不能记成默认配音，交片和发布前必须换成正式配音（`voiceapi` 或 `voicehost`）并重渲。**
    - 确认过的 skill 被卸掉了：换成这个模块剩下最合适的，记下来，告诉一声。
    - 模块里新装了 skill：不问，照旧用确认过的，告诉一声"05 新装了 xx，想换随时说"。
    - 用户这次点名的、说用哪个配方的，这次按他说的；他说"以后都这样"才改 prefer。

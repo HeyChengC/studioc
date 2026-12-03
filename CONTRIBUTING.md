@@ -4,8 +4,8 @@
 
 | 类型 | 放哪 | 例子 | 说明 |
 | :--- | :--- | :--- | :--- |
-| **模块主 skill** | `studioc/modules/<模块>/<名>/` | `spoken-script`、`api-voice`、`wallstreet-explainer` | 能自己交出这个模块在 [`spec.md`](studioc/references/spec.md) 里规定的文件 |
-| **外接 skill** | `studioc/modules/<模块>/addons/<名>/` | `footage`、`news-snap`、`bgm`、`sound` | 给主 skill 补一项能力，不单独交整个模块 |
+| **模块主 skill** | `studioc/modules/<模块>/<名>/` | `script`、`voiceapi`、`wallstreet-explainer` | 能自己交出这个模块在 [`spec.md`](studioc/references/spec.md) 里规定的文件 |
+| **外接 skill** | `studioc/modules/<模块>/addons/<名>/` | `mediaclip`、`medianews`、`mediabgm`、`sound` | 给主 skill 补一项能力，不单独交整个模块 |
 | **老 skill 转换** | `studioc/adapters/<名>.md`（可带 `.py`） | 现成的风格 skill | 不用改原 skill，调用前后把文件转成 `studio/1` 就行 |
 
 ## 二、写一个原生 skill 要守的规矩

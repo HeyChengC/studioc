@@ -50,7 +50,7 @@
 ## 待办
 
 - 缺的素材和待确认的选择：
-  - S01 的关键词快闪片段（用核实过的数据自己排版）；S02 要四张真实新闻标题截图（四家各自的 2026 资本开支），截图由 Studio C `04-assets/addons/news-snap` 完成
+  - S01 的关键词快闪片段（用核实过的数据自己排版）；S02 要四张真实新闻标题截图（四家各自的 2026 资本开支），截图由 Studio C `04-assets/addons/medianews` 完成
   - 两句新加的铺垫句要配音（先用临时语音），等用户确认文案：“难怪黄仁勋总爱说这句：”“连扎克伯格自己都说：”
   - 扎克伯格原声加第三句（原片 18.3–21.4s，“But what I'd say is I actually think the risk is higher on the other side”）
   - 星门机柜实拍（S09）从 Oracle / NVIDIA 官方片里取

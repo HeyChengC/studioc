@@ -38,7 +38,7 @@
 
 - **交出去的第一版 1080p 结尾 3.5 秒是空的**（金句和字幕都没了）：出 1080p 前改了一处 HTML，把第 7 镜的 `</div>` 改坏，第 8 镜和字幕被套进第 7 镜一起藏了。改完只看了两张静帧。现在的 `film_index.html` 是修好的；`render.mjs --video` 渲完会自动报空画面。教训：改了页面就整片重渲 720p 从头看到尾，再出 1080p。
 
-- 素材下载与新闻截图在 Studio C 中已由 `04-assets`（`footage`、`news-snap`）负责；05-edit 消费 `04-assets/` 与本地抽帧抠像，见 `references/assets.md`。
+- 素材下载与新闻截图在 Studio C 中已由 `04-assets`（`mediaclip`、`medianews`）负责；05-edit 消费 `04-assets/` 与本地抽帧抠像，见 `references/assets.md`。
 - 镜像下抠像模型会断，续传可能拼坏文件：对 `X-Linked-Size` 和 sha256。
 - `render.mjs` 的本地服务器根目录是片子目录，`../` 引用的字体会 404：字体拷进片子目录。
 - 苹果广告里 Safari 图标那镜只有 0.6 秒：开头只能放慢用。

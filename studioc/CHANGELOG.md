@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 0.8.0（2026-12-02）
+- 全套内置 skill 按方案 A 工位词头分层完成无横杠改名：
+  - `02-script`：`spoken-script` → `script`
+  - `03-voice`：`api-voice` → `voiceapi`、`host-polish` → `voicehost`、`temp-voice` → `voicetemp`
+  - `04-assets`：`cn-sourcing` → `media`、`footage` → `mediaclip`、`news-snap` → `medianews`、`bgm` → `mediabgm`
+  - `07-compliance`：`publish-check` → `check`
+  - `08-publish`：`publish-fill` → `publish`
+  - `05-edit` 的 `wallstreet`、`lawbrief`、`sound` 保持原名不变
+- `engine/studioc.py` 内置 `SKILL_ALIASES` 旧名无感兼容：`prefer`、`doctor --only`、`set`、`log`、`ask`、`recipe` 及老项目/旧 `config.json` 读写自动将旧名映射至新名；`prefer` 同时拦截 `voicetemp` 与旧名 `temp-voice` 设为默认配音
+
 ## 0.7.2（2026-12-02）
 - 现有 10 个 Skill 实效体检 Top 5 全面优化：
   - `04 news-snap`：清理新闻站静态广告横幅/侧栏热榜并默认 `--crop` 裁出干净正文列（同步升级 `wallstreet` `cssWidth` 自动读取 `news.json` 的 `cssW`）；修人民网隐藏 `<h1>` 致坐标失效；支持跨行内标签 `--find` 与可见性核验；白屏/报错页返回非零且绝不污染 `sources.json`

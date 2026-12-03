@@ -1,6 +1,6 @@
 {
  "spec": "studio/1",
- "note": "真人口播示例：在 Studio C 中由 03-voice/host-polish 产出 03-voice/words.json 与 03-voice/host.mp4；口播仅使用本人或取得授权的素材。",
+ "note": "真人口播示例：在 Studio C 中由 03-voice/voicehost 产出 03-voice/words.json 与 03-voice/host.mp4；口播仅使用本人或取得授权的素材。",
  "host": "03-voice/host.mp4",
  "lines": [
   {

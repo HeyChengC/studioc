@@ -108,7 +108,7 @@ S('vp-words',{real:()=>true,minDur:1.2,
 // ====== 2 vp-newspile：斜桌面上，新闻卡从镜头前飞下去摞起来 ======
 S('vp-newspile',{real:()=>true,minDur:1.5,
  says:'一个往后仰的桌面，新闻卡从镜头前一张张飞下去落成一摞，后落的把先落的压暗；最后可以盖一块牌',use:'"到处都在报""一周里出了三件事"',avoid:'每张要细读（改 vp-paper）；超过 4 张',
- need:['items'],help:{items:"[{img:'台标+标题的横条截图（宽:高≈3:1，04-assets/addons/news-snap 截）', pic:'卡下半的图（可不写）', pos:'图的裁切', at}]，2–4 张",bg:'压暗虚化垫底的图（下一镜要出现的人或物最好）',brow:'左上小字',stamp:"{text:'辞职', en:'RESIGNED', at}：最后盖上去的牌",cw:'卡宽，默认 990（比画面略窄，歪着就出框）',tiltX:'桌面后仰多少度，默认 17',props:PH},
+ need:['items'],help:{items:"[{img:'台标+标题的横条截图（宽:高≈3:1，04-assets/addons/medianews 截）', pic:'卡下半的图（可不写）', pos:'图的裁切', at}]，2–4 张",bg:'压暗虚化垫底的图（下一镜要出现的人或物最好）',brow:'左上小字',stamp:"{text:'辞职', en:'RESIGNED', at}：最后盖上去的牌",cw:'卡宽，默认 990（比画面略窄，歪着就出框）',tiltX:'桌面后仰多少度，默认 17',props:PH},
  beats:p=>A(p.items).length+(p.stamp?1:0),
  draw(p,c){const its=A(p.items),cw=p.cw??990,sh=cw/3,ph=p.ph??cw*.36,D=.5,ts=its.map((it,i)=>c.at(it.at)??c.t0+.1+i*.9),st=ts.map(x=>Math.max(c.t0,x-D*.6)),ld=st.map(x=>x+D);
   const geo=its.map((it,i)=>{const sd=i%2?1:-1;return {sd,h:sh+(it.pic?ph:0),x:(W-cw)/2+sd*52,y:(p.top??200)+i*(p.step??sh+4),r:-sd*(3.2+2*hashf(i,3)),z:i*40};});
@@ -155,7 +155,7 @@ S('vp-reject',{real:()=>true,minDur:1.5,
 // ====== 5 vp-paper：带报头的原文纸像开门一样转正，推到那一行刷黄，贴上"谁说的" ======
 S('vp-paper',{real:()=>true,minDur:1.5,
  says:'一页带报头的原文纸像开门一样从侧面转正；念到那句话时镜头推到那一行、荧光笔刷过去，再贴一张"谁说的"标签',use:'"财报会上说""据某某报道"',avoid:'截图上的字推近了也看不清',
- need:['img'],help:{img:'原文截图（04-assets/addons/news-snap 截，先裁到只剩那一段）',mast:'报头大字（媒体名）',mastSub:'报头小字',title:'上面的标题',brow:'小字',hl:'[{x,y,w,h,at}]：刷黄的地方，占截图宽高的比例；镜头推到第一处',tag:"{text:'董事长 哈维·琼斯', at}",zoomTo:'推近倍数，默认 1.4'},
+ need:['img'],help:{img:'原文截图（04-assets/addons/medianews 截，先裁到只剩那一段）',mast:'报头大字（媒体名）',mastSub:'报头小字',title:'上面的标题',brow:'小字',hl:'[{x,y,w,h,at}]：刷黄的地方，占截图宽高的比例；镜头推到第一处',tag:"{text:'董事长 哈维·琼斯', at}",zoomTo:'推近倍数，默认 1.4'},
  beats:p=>A(p.hl).length+(p.tag?1:0),
  async prep(p){const im=new Image();im.src=p.img;await im.decode();p._ar=im.naturalWidth/im.naturalHeight;},
  draw(p,c){const cw=960,x0=60,top=330,mh=p.mast?92:0,ih=cw/p._ar,bh=Math.min(ih,1250-top-mh),hl=A(p.hl),ts=hl.map((b,i)=>c.at(b.at)??c.t0+1+i*.6),zs=p.zoomTo??1.4;

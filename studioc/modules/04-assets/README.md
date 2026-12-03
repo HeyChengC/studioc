@@ -14,7 +14,7 @@
 
 | Skill | 角色 | 做什么 | 入口 |
 | :--- | :---: | :--- | :--- |
-| **`cn-sourcing`** | 主 | 国内直连官方来源搜索（人民网新闻、B站官方号、巨潮公告 PDF 渲染）和授权判断 | [`cn-sourcing/SKILL.md`](cn-sourcing/SKILL.md) |
-| **`footage`** | 外接 | 实拍视频片段搜索（B站直连 / YouTube）、只下要用的几秒、带时间码联系表、镜头切点、原帧率抽帧、波峰查剪口响度 | [`addons/footage/SKILL.md`](addons/footage/SKILL.md) |
-| **`news-snap`** | 外接 | 公开新闻网页干净截图（去弹窗和悬浮条、等字体、修固定高度 `body` 滚动），量出关键句的框给荧光笔用 | [`addons/news-snap/SKILL.md`](addons/news-snap/SKILL.md) |
-| **`bgm`** | 外接 | 按稿子和时长定情绪/BPM/起落，从 Mixkit 和 incompetech 找授权清楚的纯音乐，记授权和署名，截到片长并做淡入淡出 | [`addons/bgm/SKILL.md`](addons/bgm/SKILL.md) |
+| **`media`** | 主 | 国内直连官方来源搜索（人民网新闻、B站官方号、巨潮公告 PDF 渲染）和授权判断 | [`media/SKILL.md`](media/SKILL.md) |
+| **`mediaclip`** | 外接 | 实拍视频片段搜索（B站直连 / YouTube）、只下要用的几秒、带时间码联系表、镜头切点、原帧率抽帧、波峰查剪口响度 | [`addons/mediaclip/SKILL.md`](addons/mediaclip/SKILL.md) |
+| **`medianews`** | 外接 | 公开新闻网页干净截图（去弹窗和悬浮条、等字体、修固定高度 `body` 滚动），量出关键句的框给荧光笔用 | [`addons/medianews/SKILL.md`](addons/medianews/SKILL.md) |
+| **`mediabgm`** | 外接 | 按稿子和时长定情绪/BPM/起落，从 Mixkit 和 incompetech 找授权清楚的纯音乐，记授权和署名，截到片长并做淡入淡出 | [`addons/mediabgm/SKILL.md`](addons/mediabgm/SKILL.md) |

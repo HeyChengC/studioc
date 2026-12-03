@@ -15,6 +15,6 @@
 
 | Skill | 角色 | 支持平台 | 入口 |
 | :--- | :---: | :--- | :--- |
-| **`publish-fill`** | 主 | **自动填**：抖音（`douyin`）、B站（`bilibili`）、视频号（`channels`），每项填完回读核对并截图<br>**手动交接**：小红书（`xiaohongshu`，避开强风控）<br>**文字当先交接**：X（`x`，按平台算法计字、查 140s 上限，在用户自己浏览器打开发帖框） | [`publish-fill/SKILL.md`](publish-fill/SKILL.md) |
+| **`publish`** | 主 | **自动填**：抖音（`douyin`）、B站（`bilibili`）、视频号（`channels`），每项填完回读核对并截图<br>**手动交接**：小红书（`xiaohongshu`，避开强风控）<br>**文字当先交接**：X（`x`，按平台算法计字、查 140s 上限，在用户自己浏览器打开发帖框） | [`publish/SKILL.md`](publish/SKILL.md) |
 
-> 第三方致谢见 [`publish-fill/NOTICE.md`](publish-fill/NOTICE.md)。
+> 第三方致谢见 [`publish/NOTICE.md`](publish/NOTICE.md)。

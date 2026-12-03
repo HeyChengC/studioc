@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""05-edit 本地视频抽帧工具（纯本地 ffmpeg，不做素材搜索和下载；搜索下载归 04-assets/addons/footage）。
+"""05-edit 本地视频抽帧工具（纯本地 ffmpeg，不做素材搜索和下载；搜索下载归 04-assets/addons/mediaclip）。
 
 渲染器用确定性帧序列渲染实拍与口播（assets/clips/<名>/%04d.jpg + counts.json）：
   python scripts/extract_clips.py host <项目> [--keep-size]

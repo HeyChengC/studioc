@@ -69,7 +69,7 @@
   - 换世界：往上扬的风声 + 一声低沉的撞击（`whoosh_up.wav` + `impact_low.wav`）；
   - 决定性的大数字落定（-6.9%）：一声低沉的撞击；
   - 东西挂上墙、卡片亮起、荧光笔刷过：很轻的"嗒"（`tick_soft.wav`，-24 到 -26）。
-- 这四样基础音效用 `python scripts/sfx_synth.py <项目>` 合成到 `05-edit/work/sfx/`，无版权风险。配乐由 `04-assets/addons/bgm` 准备并登记授权。
+- 这四样基础音效用 `python scripts/sfx_synth.py <项目>` 合成到 `05-edit/work/sfx/`，无版权风险。配乐由 `04-assets/addons/mediabgm` 准备并登记授权。
 - 混完用 `python scripts/mix.py <项目> --check` 量响度与真峰值（确保 -14 ± 1 LUFS、峰值 ≤ -1 dBFS），交付审片时提醒人工试听人声和配乐的比例。
 
 ## 节奏：宁少勿多（《打仗黄金反而跌》v1 → v2，用户说"动效多了、开头卡顿"）

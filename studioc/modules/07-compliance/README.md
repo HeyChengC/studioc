@@ -15,6 +15,6 @@
 
 | Skill | 角色 | 做什么 | 入口 |
 | :--- | :---: | :--- | :--- |
-| **`publish-check`** | 主 | 37 条法规和四平台规则（核实至 `2026-12-01`，过期提醒重核）；`frames.py` 抽帧拼联系表 + 本地 OCR；`scan.py` 扫财经、稳定币/RWA、AI 声明、素材与配乐授权线索；每条给依据、`fix` 和 `back_to` | [`publish-check/SKILL.md`](publish-check/SKILL.md) |
+| **`check`** | 主 | 37 条法规和四平台规则（核实至 `2026-12-01`，过期提醒重核）；`frames.py` 抽帧拼联系表 + 本地 OCR；`scan.py` 扫财经、稳定币/RWA、AI 声明、素材与配乐授权线索；每条给依据、`fix` 和 `back_to` | [`check/SKILL.md`](check/SKILL.md) |
 
-> 检查只作发布前自查，不保证过审，也不代替法律意见。第三方致谢见 [`publish-check/NOTICE.md`](publish-check/NOTICE.md)。
+> 检查只作发布前自查，不保证过审，也不代替法律意见。第三方致谢见 [`check/NOTICE.md`](check/NOTICE.md)。

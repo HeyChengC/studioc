@@ -46,13 +46,13 @@
     {"file": "00-input/host/raw.mp4", "kind": "host", "note": "张律师第一条口播", "at": "2026-11-27T10:02"}
   ],
   "recipe": {
-    "02-script": "spoken-script",
-    "03-voice": "host-polish",
-    "04-assets": {"main": "cn-sourcing", "addons": ["footage", "news-snap", "bgm"]},
+    "02-script": "script",
+    "03-voice": "voicehost",
+    "04-assets": {"main": "media", "addons": ["mediaclip", "medianews", "mediabgm"]},
     "05-edit": {"main": "wallstreet", "addons": ["sound"]},
     "06-cover": "cover-pack",
-    "07-compliance": "publish-check",
-    "08-publish": "publish-fill"
+    "07-compliance": "check",
+    "08-publish": "publish"
   },
   "status": {"03-voice": "done", "04-assets": "doing"}
 }
