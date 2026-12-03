@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Studio C（studioc）的小工具：建项目、收文件、记状态、写日志、检查格式、更新进度页、存配方。只用 Python 标准库。
 
   python studioc.py new <放项目的文件夹> "<题目>" [--goal film,cover,publish] [--aspect 9:16] [--duration 60] [--platforms douyin,bilibili]
@@ -23,7 +23,7 @@
 import argparse, datetime, json, os, re, sys, time
 
 SPEC = 'studio/1'
-VERSION = '0.9.1'
+VERSION = '0.9.2'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = [('01-topic', '选题'), ('02-script', '写稿'), ('03-voice', '配音'), ('04-assets', '素材'),
            ('05-edit', '剪辑出片'), ('06-cover', '封面·标题·标签'), ('07-compliance', '合规审核'), ('08-publish', '待发布')]
