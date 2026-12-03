@@ -21,7 +21,7 @@ description: Studio C 07 合规审核的主 skill，做发布前自查。稿子�
 ## 步骤
 
 1. **看规则日期。** 读 `references/sources.md`。今天过了复核日期的条目，能联网就去官方原文核一遍再用；不能联网就照用，但相关问题标"需复核"。
-2. **找线索。** 跑 `python <本 skill>/scripts/scan.py <项目> --stage script|final`，写出 `07-compliance/work/candidates.json`。final 阶段先跑 `python <本 skill>/scripts/frames.py <项目>`：它抽帧拼联系表，本机有 OCR 就顺手读出画面里的字，给 scan.py 用。
+2. **找线索。** 跑 `python <本 skill>/scripts/scan.py <项目> --stage script|final`，写出 `07-compliance/work/candidates.json`（含 `facts.md` 待核项与字幕/配音差异）。final 阶段先跑 `python <本 skill>/scripts/frames.py <项目>`：它抽帧（默认 960px 宽）拼联系表，本机有 OCR/OpenCV 就顺手读出画面里的字与二维码，给 scan.py 用。
 3. **通读全部材料。** 线索只是线索，没被扫到不等于没问题。final 阶段逐张看联系表：画面里的字、二维码、网址、人脸、品牌、角标和水印。小字看不清，就回原片那一秒放大看。
 4. **逐条判断。** 照 `references/checklist.md`，每条都走完这条链：在哪 → 原文 → 实际意思和目的 → 哪个平台、什么场景 → 依据（规则编号、来源）和适用条件 → 有没有例外 → 结论 → 改法。走不完的，结论就是"需复核"。
 5. **分两层说。**

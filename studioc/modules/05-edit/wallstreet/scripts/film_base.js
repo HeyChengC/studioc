@@ -49,6 +49,7 @@ async function init(o={}){
  // 可选：读 Studio C 素材索引 sources_map.json（由 new_film.mjs / render.mjs 从 04-assets/sources.json 生成）
  let SRC={by_id:{},by_kind:{image:[],video:[],audio:[]},news:{}};
  try{const r=await fetch(o.sources??'sources_map.json');if(r.ok)SRC=await r.json();}catch{}
+ window.__STUDIOC_NEWS=SRC.news||{};
  const asset=id=>{const it=SRC.by_id?.[id];if(!it)throw Error(`04-assets/sources.json 里找不到素材 id "${id}"（可用：${Object.keys(SRC.by_id||{}).join('、')||'无'}）`);return it.file;};
  const newsInfo=id=>SRC.news?.[id]??null;
 

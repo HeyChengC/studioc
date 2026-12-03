@@ -6,9 +6,9 @@
 
 | 站点 | 直连 | 怎么搜 | 备注 |
 |---|---|---|---|
-| 人民网 | 能 | `search.py --type news`（全站搜索接口，也收新华社等的转发，给原发链接） | 首选入口 |
-| 新华网 news.cn | 能 | 站内搜索是网页应用，脚本搜不了；先用人民网搜，原发链接常指向新华网 | 原发稿件 |
-| 央视网、央视新闻 | 能 | 站内搜索 search.cctv.com；视频也可以去 B站搜"央视新闻" | |
+| 人民网 / 聚合快讯 | 能 | `search.py --type news`（默认聚合人民网+东方财富+澎湃并去重升 https，也可用 `--source people/eastmoney/thepaper/cctv` 单选） | 首选入口 |
+| 新华网 news.cn | 能 | 站内搜索是网页应用，脚本搜不了；先用 `search.py --type news --source people` 搜，原发链接常指向新华网 | 原发稿件 |
+| 央视网、央视新闻 | 能 | `search.py --type news --source cctv` 或站内搜索 search.cctv.com；B站视频用 `search.py --type video --official` | |
 | 第一财经 | 能 | 网站搜索 | news-snap 实测截图干净 |
 | 澎湃、界面、财新、36氪、IT之家 | 能 | 网站搜索 | 财新部分文章要付费，不截 |
 | 微博 | 能打开首页 | 搜索要登录 | 只截官方账号的公开微博 |
@@ -44,7 +44,7 @@
 
 | 站点 | 直连 | 怎么搜 | 备注 |
 |---|---|---|---|
-| B站 | 能 | `search.py --type video` 或 `footage.py search`；★ 是官方媒体账号 | 转载号追到原发 |
+| B站 | 能 | `search.py --type video --official --max-dur 300`（★ 官媒与企业官号自动置顶）或 `footage.py search`；下载前先 `footage.py preview` 拉雪碧图定入点 | 转载号追到原发 |
 | 央视频 yangshipin.cn | 能 | 网站搜索 | |
 | YouTube | 不能 | 要外网 | 发布会原片多在这里，能访问外网再用 |
 

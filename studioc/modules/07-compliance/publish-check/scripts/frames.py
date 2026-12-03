@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """成片抽帧：固定间隔 + 镜头切换处，拼成带时间的联系表给模型看；本机有 OCR、二维码识别就顺手做。
 
-  python frames.py <项目文件夹> [--fps 1] [--grid 4x4] [--width 480] [--video 别的成片.mp4]
+  python frames.py <项目文件夹> [--fps 1] [--grid 4x4] [--width 960] [--video 别的成片.mp4]
 
 写到 07-compliance/work/frames/：f_*.jpg（按间隔）、s_*.jpg（镜头切换）、sheet_*.jpg（联系表）、index.json、ocr.json。
 要 ffmpeg、ffprobe。可选：Pillow（联系表上标时间）、rapidocr_onnxruntime 或 rapidocr（读画面文字）、opencv（二维码）。
@@ -24,10 +24,11 @@ def ocr_engine():
 
 
 def main():
-    sys.stdout.reconfigure(encoding='utf-8')
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')
     ap = argparse.ArgumentParser()
     ap.add_argument('proj'); ap.add_argument('--fps', type=float, default=1.0)
-    ap.add_argument('--grid', default='4x4'); ap.add_argument('--width', type=int, default=480); ap.add_argument('--video')
+    ap.add_argument('--grid', default='4x4'); ap.add_argument('--width', type=int, default=960); ap.add_argument('--video')
     a = ap.parse_args()
     video = os.path.abspath(a.video or os.path.join(a.proj, '05-edit', 'film.mp4'))
     if not os.path.exists(video):
@@ -50,22 +51,32 @@ def main():
     cols, rows = (int(x) for x in a.grid.lower().split('x'))
     sheets, per = [], cols * rows
     try:
-        from PIL import Image, ImageDraw
+        from PIL import Image, ImageDraw, ImageFont
         for k in range(0, len(frames), per):
             group = frames[k:k + per]
             ims = [Image.open(os.path.join(out, f['file'])).convert('RGB') for f in group]
             w, h = ims[0].size
+            try:
+                font = ImageFont.load_default(size=max(14, w // 42))
+            except TypeError:
+                font = ImageFont.load_default()
             sheet = Image.new('RGB', (cols * w, rows * h), (20, 20, 20))
             d = ImageDraw.Draw(sheet)
             for j, (im, f) in enumerate(zip(ims, group)):
                 x, y = (j % cols) * w, (j // cols) * h
                 sheet.paste(im, (x, y))
-                d.rectangle([x, y, x + 74, y + 18], fill=(0, 0, 0))
-                d.text((x + 4, y + 3), '%6.1fs %s' % (f['t'], f['kind']), fill=(255, 230, 0))
+                label = '%.1fs %s' % (f['t'], 'I' if f['kind'] == '间隔' else 'S')
+                pad = max(4, w // 160)
+                try:
+                    bx0, by0, bx1, by1 = d.textbbox((x + pad, y + pad), label, font=font)
+                    d.rectangle([x, y, bx1 + pad, by1 + pad], fill=(0, 0, 0))
+                except Exception:
+                    d.rectangle([x, y, x + max(84, len(label) * 12), y + max(20, w // 32)], fill=(0, 0, 0))
+                d.text((x + pad, y + pad), label, fill=(255, 230, 0), font=font)
             name = 'sheet_%02d.jpg' % (k // per + 1)
             sheet.save(os.path.join(out, name), quality=85)
-            sheets.append({'file': name, 'cells': [{'t': f['t'], 'file': f['file']} for f in group]})
-        sheet_note = '联系表每格左上角标了秒数'
+            sheets.append({'file': name, 'cells': [{'t': f['t'], 'file': f['file'], 'label': '%.1fs %s' % (f['t'], 'I' if f['kind'] == '间隔' else 'S')} for f in group]})
+        sheet_note = '联系表每格左上角标了秒数（I=间隔，S=镜头切换）'
     except ImportError:
         sheet_note = '没有 Pillow，没拼联系表：直接看 f_*.jpg、s_*.jpg，时间见 index.json'
     eng_name, eng = ocr_engine()
@@ -90,10 +101,11 @@ def main():
                 txt = qr.decode(img, pts)[0]
                 rec['qr' if txt else 'qr_maybe'] = txt or True   # 解不出内容的多半是误检，看图确认
         ocr.append(rec)
-    json.dump({'video': video.replace('\\', '/'), 'duration': dur, 'fps': a.fps, 'frames': frames, 'sheets': sheets,
-               'ocr': eng_name or 'none', 'qr': 'opencv' if qr is not None else 'none'},
-              open(os.path.join(out, 'index.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    json.dump({'engine': eng_name, 'frames': ocr}, open(os.path.join(out, 'ocr.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    with open(os.path.join(out, 'index.json'), 'w', encoding='utf-8') as fh:
+        json.dump({'video': video.replace('\\', '/'), 'duration': dur, 'fps': a.fps, 'width': a.width, 'frames': frames, 'sheets': sheets,
+                   'ocr': eng_name or 'none', 'qr': 'opencv' if qr is not None else 'none'}, fh, ensure_ascii=False, indent=1)
+    with open(os.path.join(out, 'ocr.json'), 'w', encoding='utf-8') as fh:
+        json.dump({'engine': eng_name, 'frames': ocr}, fh, ensure_ascii=False, indent=1)
     nq, nm = sum(1 for x in ocr if x.get('qr')), sum(1 for x in ocr if x.get('qr_maybe'))
     print('成片 %.1f 秒：按间隔 %d 帧，镜头切换 %d 帧，联系表 %d 张（%s）' % (
         dur, sum(1 for f in frames if f['kind'] == '间隔'), sum(1 for f in frames if f['kind'] == '切换'), len(sheets), sheet_note))

@@ -31,7 +31,9 @@ PLAT = {
 }
 ALIAS = {'dy': 'douyin', 'xhs': 'xiaohongshu', 'bili': 'bilibili', 'wechat_channels': 'channels', 'shipinhao': 'channels',
          'twitter': 'x'}
-X_MAX, X_LONG_MAX, X_VIDEO_MAX = 280, 25000, 140
+X_MAX, X_LONG_MAX, X_VIDEO_MAX, X_URL_MAX = 280, 25000, 140, 1900
+CHANNELS_SYM = set('《》“”：+？%℃ ')
+CHANNELS_MIN, CHANNELS_MAX = 6, 16
 
 
 def auto(plat):
@@ -46,9 +48,44 @@ def x_len(s):
     return sum(1 if (c <= 4351 or 8192 <= c <= 8205 or 8208 <= c <= 8223 or 8242 <= c <= 8247) else 2 for c in map(ord, s))
 
 
+def x_open_url(job):
+    """返回 (打开的 URL, 是否回退到 compose/post)。长帖或编码后 URL 超 1900 字符时回退靠剪贴板粘贴"""
+    intent = 'https://x.com/intent/post?text=' + urllib.parse.quote(job.get('desc') or '')
+    if job.get('long') or len(intent) > X_URL_MAX:
+        return PLAT['x']['page'], True
+    return intent, False
+
+
+def _is_channels_char(c):
+    return ('\u4e00' <= c <= '\u9fff' or '\u3400' <= c <= '\u4dbf'
+            or ('A' <= c <= 'Z') or ('a' <= c <= 'z') or ('0' <= c <= '9')
+            or c in CHANNELS_SYM)
+
+
+def channels_title_weight(s):
+    """视频号短标题加权字数：中文/全角允许符号=1，英文/数字/空格/半角允许符号=0.5"""
+    return sum(0.5 if ord(c) < 128 else 1.0 for c in s)
+
+
+def check_channels_short_title(s):
+    """按视频号短标题真实规则校验，返回错误说明列表；空列表表示合规"""
+    s = (s or '').strip()
+    if not s:
+        return ['视频号短标题为空（须 6–16 加权字数）']
+    errs = []
+    bad = list(dict.fromkeys(c for c in s if not _is_channels_char(c)))
+    if bad:
+        errs.append('视频号短标题含不支持的符号「%s」（仅允许中英文、数字、空格及 《》“”：+？%%℃）' % ''.join(bad))
+    w = channels_title_weight(s)
+    if w < CHANNELS_MIN or w > CHANNELS_MAX:
+        errs.append('视频号短标题加权 %g 字，须在 %d–%d 字之间（中文=1，英文/数字/空格=0.5）' % (w, CHANNELS_MIN, CHANNELS_MAX))
+    return errs
+
+
 def rj(p):
     try:
-        return json.load(open(p, encoding='utf-8'))
+        with open(p, encoding='utf-8-sig') as f:
+            return json.load(f)
     except (OSError, ValueError):
         return None
 
@@ -81,7 +118,7 @@ def ai_needed(proj, iss, mode):
     if w.get('x_tts'):
         why.append('配音是 AI 合成的（包括用本人声音做的音色）')
     for it in (rj(os.path.join(proj, '04-assets', 'sources.json')) or {}).get('items') or []:
-        if isinstance(it, dict) and it.get('src_url') == 'generated':
+        if isinstance(it, dict) and not it.get('x_unused') and it.get('src_url') == 'generated':
             why.append('素材 %s 是 AI 生成的' % it.get('id'))
     return bool(why), '；'.join(why) or '没发现 AI 生成的内容'
 
@@ -149,26 +186,32 @@ def job_for(proj, plat, pj):
         title = titles[0] if titles else ''
     pp = (meta.get('per_platform') or {}).get(plat) or {}
     title, desc, tags = pp.get('title') or title, pp.get('desc') or meta.get('desc') or '', pp.get('tags') or meta.get('tags') or []
-    credits = [c.strip() for c in dict.fromkeys(x.get('x_credit') for x in (rj(os.path.join(proj, '04-assets', 'sources.json')) or {}).get('items', [])
-                                                 if isinstance(x, dict) and not x.get('x_unused')) if c]
+    if plat == 'channels' and not title and pp.get('short_title'):
+        title = pp['short_title']
+    all_credits = [c.strip() for c in dict.fromkeys(
+        x.get('x_credit') for x in (rj(os.path.join(proj, '04-assets', 'sources.json')) or {}).get('items', [])
+        if isinstance(x, dict) and not x.get('x_unused')
+    ) if isinstance(c, str) and c.strip()]
     if plat == 'x':                      # 文字当先：正文就是帖子，不另拼标题和话题
         desc = (pp.get('text') or '').strip()
         if not desc:
             sys.exit('X 文字当先：先写推文正文，放进 06-cover/meta.json 的 per_platform.x.text（写法见 references/x-text.md），'
                      '给用户确认过再跑')
         title, tags = desc.splitlines()[0][:40], []
-        credits = [c for c in credits if c not in desc]
+        credits = [c for c in all_credits if c not in desc]
+        desc_credits = []
     else:
-        for c in credits:
+        for c in all_credits:
             if c not in desc:                # 要署名的素材（CC BY 配乐等），署名加到简介末尾
                 desc = (desc.rstrip() + '\n\n' if desc.strip() else '') + c
         credits = []
+        desc_credits = list(all_credits)
     if not title:
         sys.exit('06-cover/meta.json 里没有标题')
     port, land = pick_covers(proj, meta, vertical)
     job = {'video': os.path.normpath(video), 'title': title.strip(), 'desc': desc.strip(), 'tags': [str(t).lstrip('#') for t in tags],
-           'cover_portrait': port, 'cover_landscape': land, 'credits': credits}
-    for k, v in pp.items():               # per_platform 里的其他键（B站的分区、X 的 long 等）原样交给平台模块
+           'cover_portrait': port, 'cover_landscape': land, 'credits': credits, 'desc_credits': desc_credits}
+    for k, v in pp.items():               # per_platform 里的其他键（B站的分区、视频号 short_title、X 的 long 等）原样交给平台模块
         job.setdefault(k, v)
     return job
 
@@ -227,19 +270,27 @@ def handoff(proj, plat, job, ai, why, open_):
     credit = ['', '## 署名（正文放不下，发出后在帖子下面回复一条）'] + job['credits'] if job.get('credits') else []
     lines = ['# %s 发布：自己填，填完自己点发布' % info['name'], '', '发布页：%s' % info['page'], ''] + body + \
             ['', '## 文件'] + files + ['', '## 声明', decl] + credit
-    open(md, 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
+    with open(md, 'w', encoding='utf-8') as fh:
+        fh.write('\n'.join(lines) + '\n')
     todo = ['打开发布页自己填，文案在 %s' % rel(proj, md)]
     if plat == 'x':
         txt = os.path.join(work, 'x_正文.txt')
-        open(txt, 'w', encoding='utf-8').write(job['desc'])
+        with open(txt, 'w', encoding='utf-8') as fh:
+            fh.write(job['desc'])
+        _, fallback = x_open_url(job)
         todo = [('在你自己的浏览器里检查发帖框里的正文（%s 里也有一份）' if open_ else
-                 '正文在 %s。要发的时候加 --open，会在你自己的浏览器里打开带好正文的发帖框') % rel(proj, txt),
+                 ('正文在 %s。要发的时候加 --open，会打开发帖框并把完整正文复制到剪贴板（直接粘贴即可）' if fallback else
+                  '正文在 %s。要发的时候加 --open，会在你自己的浏览器里打开带好正文的发帖框')) % rel(proj, txt),
                 '把成片拖进发帖框，等视频处理完']
     if open_:
         page = info['page']
-        if plat == 'x':                   # X 的发帖链接能直接带上正文，打开就是填好字的发帖框
-            page = 'https://x.com/intent/post?text=' + urllib.parse.quote(job['desc'])
-            if copy_text(txt):
+        if plat == 'x':                   # X 的发帖链接能直接带上正文；长帖或编码后超 1900 字符则回退 compose/post + 剪贴板粘贴
+            page, fallback = x_open_url(job)
+            copied = copy_text(txt)
+            if fallback:
+                todo[0] = (('长帖正文已复制到剪贴板，请在已打开的 X 发帖框里直接粘贴（%s 里也有完整正文）' if copied else
+                            '正文过长未通过链接带入，请从 %s 复制完整正文粘贴进 X 发帖框') % rel(proj, txt))
+            elif copied:
                 todo[0] += '，正文也复制到了剪贴板'
         webbrowser.open(page)
         reveal(job['video'])
@@ -248,19 +299,20 @@ def handoff(proj, plat, job, ai, why, open_):
     return 'ready', todo, md
 
 
-def write(proj, plat, job, status, todo, ai, why, page=None, shot=None, md=None):
+def write(proj, plat, job, status, todo, ai, why, page=None, shot=None, md=None, error=None):
     out = {'spec': 'studio/1', 'platform': plat, 'video': rel(proj, job['video']),
            'cover': rel(proj, job['cover_portrait'] or job['cover_landscape']), 'title': job['title'], 'desc': job['desc'],
            'tags': job['tags'], 'status': status, 'url': None, 'x_page': page, 'x_todo': todo, 'x_ai': ai, 'x_ai_why': why,
            'x_shot': rel(proj, shot), 'x_handoff': rel(proj, md), 'x_at': datetime.datetime.now().isoformat(timespec='seconds')}
-    json.dump(out, open(os.path.join(proj, '08-publish', '%s.json' % plat), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    if error:
+        out['x_error'] = error
+    with open(os.path.join(proj, '08-publish', '%s.json' % plat), 'w', encoding='utf-8') as fh:
+        json.dump(out, fh, ensure_ascii=False, indent=1)
 
 
-def connect(pw, account, plat):
+def connect(pw, account, plat=None):
     import browser
-    info = PLAT[plat]
-    proxy = (os.environ.get(info['proxy']) or 'system') if info.get('proxy') else None
-    port, d, new = browser.ensure(account + info.get('profile', ''), proxy=proxy)
+    port, d, new = browser.ensure(account)
     url = 'http://127.0.0.1:%d' % port
     try:
         b = pw.chromium.connect_over_cdp(url, is_local=True)   # 浏览器在本机：传视频直接给文件路径，不经内存转一遍
@@ -290,7 +342,8 @@ def login(plat, account, seconds):
 
 
 def main():
-    sys.stdout.reconfigure(encoding='utf-8')
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8')
     ap = argparse.ArgumentParser()
     ap.add_argument('proj', nargs='?'); ap.add_argument('--platforms'); ap.add_argument('--account', default='default')
     ap.add_argument('--ai', choices=['auto', 'yes', 'no'], default='auto'); ap.add_argument('--wait-login', type=int, default=180)
@@ -321,8 +374,13 @@ def main():
     iss = gate(proj)
     ai, why = ai_needed(proj, iss, a.ai)
     jobs = {p: job_for(proj, p, pj) for p in plats}
-    long_ = ['%s 的标题 %d 字，超过上限 %d 字' % (PLAT[p]['name'], len(j['title']), PLAT[p]['title_max'])
-             for p, j in jobs.items() if PLAT[p]['title_max'] and len(j['title']) > PLAT[p]['title_max']]
+    long_ = []
+    for p, j in jobs.items():
+        if p == 'channels':
+            st_val = (j.get('short_title') or j['title'] or '').strip()
+            long_.extend(check_channels_short_title(st_val))
+        elif PLAT[p]['title_max'] and len(j['title']) > PLAT[p]['title_max']:
+            long_.append('%s 的标题 %d 字，超过上限 %d 字' % (PLAT[p]['name'], len(j['title']), PLAT[p]['title_max']))
     if 'x' in jobs:
         j = jobs['x']
         n, cap = x_len(j['desc']), X_LONG_MAX if j.get('long') else X_MAX
@@ -345,13 +403,15 @@ def main():
             continue
         from playwright.sync_api import sync_playwright
         mod = importlib.import_module(info['mod'])
+        err_msg = None
         with sync_playwright() as pw:
             ctx, _ = connect(pw, a.account, p)
             page = next((pg for pg in ctx.pages if mod.HOST in pg.url), None) or ctx.new_page()   # 接着用开着的标签页
             try:
                 st, todo = mod.fill(page, job, a.wait_login, lambda m: print('%s：%s' % (info['name'], m)))
             except Exception as e:
-                st, todo = 'error', ['自动填到一半出错（%s）：页面留着，剩下的自己填' % str(e).splitlines()[0][:80]]
+                err_msg = str(e).splitlines()[0][:200] or type(e).__name__
+                st, todo = 'error', ['自动填到一半出错（%s）：页面留着，剩下的自己填' % err_msg[:80]]
             todo += ['素材要署名，正文里放不下：发出后在帖子下面回复一条：%s' % c.replace('\n', ' ') for c in job.get('credits') or []]
             shot = os.path.join(proj, '08-publish', 'work', '%s.png' % p) if st in ('filled', 'error') else None
             try:
@@ -359,17 +419,27 @@ def main():
                     page.screenshot(path=shot, full_page=True, timeout=15000)   # 标签页在后台时可能截不了，截不了就算了
             except Exception:
                 shot = None
-            url = page.url
+            try:
+                url = page.url
+            except Exception:
+                url = info['page']
         if st in ('need_login', 'need_verify'):
             print('%s：%s' % (info['name'], todo[0]))
-            code = 3
+            code = max(code, 3)
+            continue
+        if st == 'error':
+            err_msg = err_msg or (todo[0] if todo else '自动填写失败')
+            write(proj, p, job, 'error', todo, ai, why, page=url, shot=shot, error=err_msg)
+            print('%s：自动填写失败（%s）。已记录为 status=error，处理后请重跑或人工补全' % (info['name'], err_msg))
+            code = max(code, 1)
             continue
         write(proj, p, job, 'filled', todo, ai, why, page=url, shot=shot)
         print('%s：填好了，停在发布前，没点发布。%s' % (info['name'], '还要你补：' + '；'.join(todo) if todo else '每项都核对过'))
-        if st == 'error':
-            code = max(code, 1)
     print('AI 声明：%s（%s）' % ('要勾' if ai else '不用勾', why))
-    print('发完告诉 Studio C，把 08-publish/<平台>.json 改成 published、填上链接。专用浏览器窗口用完可以关掉。')
+    if code == 0:
+        print('发完告诉 Studio C，把 08-publish/<平台>.json 改成 published、填上链接。专用浏览器窗口用完可以关掉。')
+    else:
+        print('有平台未完成，按上面提示处理后重跑。专用浏览器窗口用完可以关掉。')
     return code
 
 

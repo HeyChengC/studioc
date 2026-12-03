@@ -10,7 +10,7 @@ description: Studio C 08 待发布的主 skill。把成片、封面、标题、�
 ## 开始前
 
 - 07 发布前那次检查（stage final）要做过，而且没有没改完的 block，否则脚本不往下走。
-- 标题超过平台上限（抖音 30 字、小红书 20 字、B站 80 字、视频号短标题 16 字）的，退回 06，在 `meta.json` 的 `per_platform` 里写一个短的。脚本不自己截断。
+- 标题超过平台上限（抖音 30 字、小红书 20 字、B站 80 字；视频号短标题优先读 `per_platform.channels.short_title`，按中文 1、英文/数字/空格 0.5 加权须在 6–16 字之间且符号仅允许 `《》“”：+？%℃` 及空格）的，退回 06，在 `meta.json` 的 `per_platform` 里改好。脚本不自己截断。
 - 第一次在抖音、B站或视频号用：先用 `studioc.py ask` 问用户要不要打开专用浏览器登录，用户同意了再跑：
 
   ```
@@ -47,7 +47,7 @@ python <本 skill>/scripts/fill.py <项目> [--platforms douyin,xiaohongshu] [--
 
 每个平台写一份 `08-publish/<平台>.json`：
 
-- `status`：`filled` 表示自动填好了，`ready` 表示手动交接；
+- `status`：`filled` 表示自动填好了，`ready` 表示手动交接，`error` 表示自动填写或上传失败（附 `x_error` 说明，不伪装成 `filled`）；
 - `x_todo`：要用户自己补的项，比如封面没设上、某个话题没加上；
 - `x_shot`：填好后的截图，放在 `08-publish/work/`。
 

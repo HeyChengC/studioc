@@ -10,11 +10,12 @@ description: Studio C 03 配音的临时配音 skill。用 edge-tts 自带的通
 ## 怎么跑
 
 ```
-python <本 skill>/scripts/temp_voice.py <项目> [--voice zh-CN-YunxiNeural] [--rate +0%] [--gap 0.3] [--proxy URL] [--redo]
+python <本 skill>/scripts/temp_voice.py <项目> [--voice zh-CN-YunxiNeural] [--rate +0%] [--gap 0.3] [--proxy URL] [--no-norm] [--redo]
 ```
 
 - 有 say 就念 say，没有就念 text。字幕和逐字时间按 text 写；念法和写法不一样的（7% 和"百分之七"），脚本会自动对上。
 - 句间停顿默认 0.3 秒，单句可以写 `x_gap`。音色和语速可以在 script.json 里写 `x_voice`、`x_rate`，整篇写或单句写都行。
+- 句边界自动做 8ms 微淡入淡出防爆音；最终 `voice.wav` 默认规范到 `-16 LUFS / -1.5 dBTP` 并把实测响度写进 `words.json` 的 `x_lufs`（不做规范化加 `--no-norm`）。
 - 合成过、文字也没变的句子不重做；加 `--redo` 全部重做。
 - 要联网。国内一般能直连，连不上就加 `--proxy`。服务偶尔不回音频，脚本会等一会儿再试。
 - 中间文件放在 `03-voice/work/temp/`。

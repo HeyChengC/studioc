@@ -164,6 +164,36 @@ def set_covers(page, portrait, landscape):
     return notes
 
 
+def check_desc(job, got, head_n=30):
+    """回读校验：既核对描述开头，也核对末尾 x_credit 署名及末尾片段未被平台截断"""
+    todo = []
+    flat = lambda s: ''.join(str(s or '').split())
+    desc = job.get('desc') or ''
+    f_desc, f_got = flat(desc), flat(got)
+    if f_desc and f_desc[:head_n] not in f_got:
+        todo.append('描述没填全，核对一下')
+    credits = list(job.get('desc_credits') or [])
+    xc = job.get('x_credit')
+    if isinstance(xc, str) and xc.strip():
+        credits.append(xc.strip())
+    elif isinstance(xc, list):
+        credits.extend(str(c).strip() for c in xc if str(c).strip())
+    credit_warned = False
+    for c in dict.fromkeys(credits):
+        fc = flat(c)
+        if not fc:
+            continue
+        k = min(20, len(fc))
+        if fc[:k] not in f_got or fc[-k:] not in f_got:
+            todo.append('末尾署名可能被平台截断，核对并补全：%s' % c.replace('\n', ' ')[:80])
+            credit_warned = True
+    if not credit_warned and len(f_desc) > head_n:
+        k = min(20, len(f_desc))
+        if f_desc[-k:] not in f_got:
+            todo.append('描述末尾内容（含署名）可能被平台截断，核对一下')
+    return todo
+
+
 def fill(page, job, wait_seconds, log):
     """返回 (状态, 待办)。状态：filled / need_login / need_verify / error"""
     todo = []
@@ -206,7 +236,7 @@ def fill(page, job, wait_seconds, log):
         err_loc = page.locator('.post-short-title-wrap .error-title').first
         err = err_loc.inner_text().strip() if err_loc.count() and err_loc.is_visible() else ''
         if err:
-            todo.append('短标题未通过视频号校验（%s）：在页面上改，或回 06 在 per_platform.channels.title 里改' % err)
+            todo.append('短标题未通过视频号校验（%s）：在页面上改，或回 06 在 per_platform.channels.short_title 里改' % err)
         elif short_inp.input_value().strip() != short_title:
             todo.append('短标题和要填的不一样，核对一下')
 
@@ -241,10 +271,8 @@ def fill(page, job, wait_seconds, log):
     else:
         todo.append('没有封面图：视频号会用视频里的一帧，自己换一张')
 
-    flat = lambda s: ''.join(s.split())
     got = ed.inner_text()
-    if job['desc'] and flat(job['desc'])[:30] not in flat(got):
-        todo.append('描述没填全，核对一下')
+    todo.extend(check_desc(job, got, 30))
     topics = [x.strip().lstrip('#') for x in ed.locator('span.hl.topic').all_inner_texts()]
     miss = [t for t in job['tags'] if t not in topics and ('#' + t) not in got]
     if miss:

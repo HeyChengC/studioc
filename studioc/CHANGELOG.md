@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0.7.2（2026-12-02）
+- 现有 10 个 Skill 实效体检 Top 5 全面优化：
+  - `04 news-snap`：清理新闻站静态广告横幅/侧栏热榜并默认 `--crop` 裁出干净正文列（同步升级 `wallstreet` `cssWidth` 自动读取 `news.json` 的 `cssW`）；修人民网隐藏 `<h1>` 致坐标失效；支持跨行内标签 `--find` 与可见性核验；白屏/报错页返回非零且绝不污染 `sources.json`
+  - `04 cn-sourcing` & `04 footage`：B站检索扩充官媒与科技/财经官号白名单并支持 `--official`/`--order`/`--max-dur`、`★` 置顶；新闻去重、`http://` 升 `https://` 并聚合高时效直连快讯；`footage` 默认 `1080p`（优先 `avc1`）、支持显式 `--cookies`/`--cookies-from-browser`、新增 `preview` 直拉 B站 `videoshot` 雪碧图、修 `sheet` 自适应列数与绝对时间码
+  - `04 bgm`：`fetch()` 3 次退避重试；清理失效 `--mood upbeat`；incompetech 默认 `--no-vocal` 并支持 `--exclude` 过滤重金属/喜剧；新增 `inspect` 客观声学体检（响度/LRA/前 3 秒陡度/300–3400Hz 人声频段占比）与 `audition` 15 秒人声混音试听
+  - `02 spoken-script` & `03` 三套配音：`lint.py` 降误报并校验 `say` 内容与长度、`A股/B站` 与 `【】[]/~`；`transcribe.py` 与 `host-polish` 统一开 `vad_filter=True`、修中英混排空格粘连、36 字硬上限与孤立标点剔除；三套 `align()` 大小写归一化与符号补全；`temp-voice`/`api-voice` 加 8ms micro-fade 并默认规范响度至 `-16 LUFS`；`host-polish` 新增 `snap()`、删口头语二次收拢静音、原片无损抽音、`--no-cut` 流复制与分块对齐；全链路 JSON 改 `utf-8-sig`
+  - `07 publish-check` & `08 publish-fill`：07 接入 `ocr.json` 二维码、`facts.md` 待核扫描、全局跳过 `x_unused`、去重并补强财经委婉荐股/导流/水印线索、`frames.py` 默认升至 960px 且标签改 ASCII 去豆腐块；08 修 `error` 误写 `filled`、视频号短标题 6–16 加权字符与符号白名单校验、抖音改 `js_click()` + 逐行 `insert_text()`、三平台校验末尾 `x_credit` 署名、X 长帖超长自动回退 `compose/post` + 剪贴板
+
 ## 0.7.1（2026-12-02）
 - 05 剪辑出片接入原生风格 `wallstreet`（v2.7.1）：从 `wallstreet-explainer` 拆分纯 05 剪辑出片能力，去掉上游找素材/新闻截图/临时配音等重复脚本与本机配置，新增 Studio C 原生读写桥接（`studioc_io.mjs`/`studioc_io.py`、`extract_clips.py`、`check.py`），直接读 `02-script`、`03-voice`、`04-assets` 并交付 `05-edit/shots.md`、`film.mp4`、`review.json`，支持 16:9 / 9:16 双画幅与真人口播 / 无人动效双模式
 

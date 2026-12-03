@@ -240,8 +240,22 @@ function dust(){if(!dustWarned){dustWarned=true;const m='K.dust（前景浮尘�
 // 地图：worldmap.png（等距圆柱，每度 10 像素）铺在世界里，经纬度 0,0 落在 (960,540)
 const MAP={img:'assets/kit/worldmap.png',x:960-1800,y:540-840,w:3600,h:1420};
 const lonlat=(lon,lat)=>[960+lon*10,540-lat*10];
-// 截图上的框（hl）按多宽的坐标算：04-assets/addons/news-snap 截的图是 2 倍像素（3200 宽），坐标写在 04-assets/news/news.json（1600 宽网页坐标）；别的截图按图片像素。cssW 可以自己写
-const cssScale=(im,cssW)=>im.naturalWidth/(cssW??(im.naturalWidth===3200?1600:im.naturalWidth));
+// 截图上的框（hl）按多宽的坐标算：优先读显式 cssW，其次查 04-assets/news/news.json（经 sources_map.json 注入）里的 cssW/scale（兼容 --crop 裁切净图），再回退 3200→1600
+const cssWidth=(im,cssW)=>{
+ if(cssW!=null)return cssW;
+ const news=window.__STUDIOC_NEWS;
+ if(news&&im){
+  const raw=(im.getAttribute?.('src')||im.src||'').replace(/\\/g,'/').split('?')[0];
+  const base=raw.split('/').pop(),stem=base.replace(/\.[^.]+$/,'');
+  const hit=news[stem]||Object.values(news).find(v=>v&&typeof v==='object'&&(v.file===raw||String(v.file||'').endsWith('/'+base)));
+  if(hit){
+   if(Number(hit.cssW)>0)return Number(hit.cssW);
+   if(Number(hit.scale)>0&&im.naturalWidth)return im.naturalWidth/Number(hit.scale);
+  }
+ }
+ return im.naturalWidth===3200?1600:im.naturalWidth;
+};
+const cssScale=(im,cssW)=>im.naturalWidth/cssWidth(im,cssW);
 
 // ---------- 素材 ----------
 const IMG={};
@@ -431,5 +445,5 @@ async function use(F){
 
 window.KIT={use,scene,SCENES,FONTS:['500 60px Mi','600 60px Mi','60px Shu','60px Num','600 30px Mont','italic 600 30px Mont'],
  C,IO,E,EI,lerp,f1,f2,f3,SAFE,COLORS,BRAND,TONE,col,rgb,mixc,alpha,shade,num,full,fmtN,numText,numHTML,unitHTML,textW,fitPx,megaW,megaFit,vw,FAM,timer,track,appear,
- fit,unionBox,moveDur,camSeq,fx,stage,disc,card,tag,pill,mark,label,bignum,brow,frame,edges,qpt,person,halo,measure,loadImg,MEAS,ENTERS,hashf,dust,MAP,lonlat,cssScale};
+ fit,unionBox,moveDur,camSeq,fx,stage,disc,card,tag,pill,mark,label,bignum,brow,frame,edges,qpt,person,halo,measure,loadImg,MEAS,ENTERS,hashf,dust,MAP,lonlat,cssWidth,cssScale};
 })();

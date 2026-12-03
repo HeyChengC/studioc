@@ -34,7 +34,8 @@ def register(proj, item):
             time.sleep(0.05)
     try:
         try:
-            S = json.load(open(p, encoding='utf-8'))
+            with open(p, encoding='utf-8-sig') as f:
+                S = json.load(f)
         except (OSError, ValueError):
             S = {'spec': 'studio/1', 'items': []}
         if not isinstance(S, dict):

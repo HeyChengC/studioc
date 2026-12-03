@@ -19,7 +19,7 @@ description: Studio C 03 配音的正式配音 skill。调语音合成接口（�
 ## 怎么跑
 
 ```
-python <本 skill>/scripts/api_voice.py <项目> [--voice 音色] [--resource 资源] [--rate 0] [--gap 0.3] [--style 语气] [--model 模型] [--asr] [--redo] [--yes]
+python <本 skill>/scripts/api_voice.py <项目> [--voice 音色] [--resource 资源] [--rate 0] [--gap 0.3] [--style 语气] [--model 模型] [--asr] [--no-norm] [--redo] [--yes]
 ```
 
 1. **先不加 `--yes` 跑一次。** 脚本不调接口，只报这次要合成几句、多少字，退出码是 2。
@@ -28,7 +28,7 @@ python <本 skill>/scripts/api_voice.py <项目> [--voice 音色] [--resource �
 
 其他：
 - 有 say 就念 say，没有就念 text。字幕和逐字时间按 text 写，念法和写法不一样的（7% 和"百分之七"）脚本会自动对上。
-- 每句切掉首尾空白，保持原速。句间停顿默认 0.3 秒，单句可以写 `x_gap`。语速 `--rate` 从 -50 到 100，0 是原速。
+- 每句切掉首尾空白并做 8ms 微淡入淡出防爆音，保持原速。最终 `voice.wav` 默认规范到 `-16 LUFS / -1.5 dBTP` 并把实测响度写进 `words.json` 的 `x_lufs`（不做规范化加 `--no-norm`）。句间停顿默认 0.3 秒，单句可以写 `x_gap`。语速 `--rate` 从 -50 到 100，0 是原速。
 - `--style` 是语气指令（比如"用轻松一点的语气"），只有支持的音色和模型才有效，`--model` 照接口文档填。
 - 逐字时间先用接口返回的字幕时间，2.0 的音色才有。1.0 的音色，或者加了 `--asr`，改用 faster-whisper 识别再对齐（要装 faster-whisper；有显卡用显卡；模型名读 `WHISPER_MODEL`，默认 large-v3）。
 - 接口是国内的，直连，不走代理。中间文件放在 `03-voice/work/api/`。

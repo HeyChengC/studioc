@@ -15,13 +15,13 @@ description: Studio C 03 配音里管真人口播精修的主 skill。用户自�
 ## 怎么跑
 
 ```
-python <本 skill>/scripts/polish.py <项目> [--max-pause 0.6] [--keep-pause 0.3] [--no-cut] [--apply-cuts] [--re-asr]
+python <本 skill>/scripts/polish.py <项目> [--max-pause 0.6] [--keep-pause 0.3] [--no-cut] [--apply-cuts] [--norm] [--re-asr]
 ```
 
-1. 用 faster-whisper 逐词识别（若 02 已经对同一原件生成 `02-script/work/asr.json`，默认直接复用，不再重复跑模型）。有显卡用显卡，没有就退回 CPU。模型名读环境变量 `WHISPER_MODEL`，默认 large-v3。
-2. 超过 `--max-pause` 的停顿缩到 `--keep-pause`，开头和结尾只留一点空白。视频时画面和声音一起剪，纯音频时只剪声音；接口处做 10 毫秒淡入淡出，避免爆音。`--no-cut` 表示一刀不剪。
-3. 口头语（嗯、呃……）和紧挨着说了两遍的句子，只写进 `03-voice/work/cuts.json`。Studio C 把这份清单给用户看，用户同意哪条，就把那条的 `apply` 改成 `true`，再加 `--apply-cuts` 重跑。
-4. 剪完把识别出的字逐字对到稿子上。字幕用稿子的写法，同音字识别错了也不影响时刻。
+1. 用 faster-whisper 逐词识别（默认开启 VAD 过滤并按音量边界吸附词起点；若 02 已经对同一原件生成 `02-script/work/asr.json`，默认直接复用，不再重复跑模型）。有显卡用显卡，没有就退回 CPU。模型名读环境变量 `WHISPER_MODEL`，默认 large-v3。
+2. 超过 `--max-pause` 的停顿缩到 `--keep-pause`，开头和结尾只留一点空白。视频时画面和声音一起剪，且 `voice.wav` 直接从原件抽音不走二次 AAC 解码；接口处做 10 毫秒淡入淡出，避免爆音。`--no-cut` 表示一刀不剪（视频直接流复制不重编码）。
+3. 口头语（嗯、呃……）和紧挨着说了两遍的句子，只写进 `03-voice/work/cuts.json`。Studio C 把这份清单给用户看，用户同意哪条，就把那条的 `apply` 改成 `true`，再加 `--apply-cuts` 重跑，删掉后会自动二次收拢多余空白。
+4. 剪完按停顿与局部窗口把识别出的字逐字对到稿子上，并在 `words.json` 写入实测响度 `x_lufs`（需要统一到 `-16 LUFS` 可加 `--norm`）。字幕用稿子的写法，同音字识别错了不影响时刻。
 
 ## 交什么
 

@@ -2,10 +2,11 @@
 """正式配音：调语音合成接口，把 02-script/script.json 念成 03-voice/voice.wav + words.json。
 
   python api_voice.py <项目> [--provider doubao] [--voice 音色] [--resource 资源] [--rate 0] [--gap 0.3]
-                      [--style 语气] [--model 模型] [--asr] [--redo] [--yes]
+                      [--style 语气] [--model 模型] [--asr] [--no-norm] [--redo] [--yes]
 
 - 调接口会用掉用户的额度。不加 --yes 只算这次要合成几句、多少字，不调接口。
-- 一句合成一次，按第一个字和最后一个字的时刻切掉首尾空白，保持原速。合成过、参数没变的句子不重做，加 --redo 才重做。
+- 一句合成一次，按第一个字和最后一个字的时刻切掉首尾空白，保持原速，首尾做 8ms 微淡入淡出防爆音。合成过、参数没变的句子不重做，加 --redo 才重做。
+- 最终 voice.wav 默认统一到 -16 LUFS / -1.5 dBTP（48kHz 单声道），实测响度写进 words.json 的 x_lufs；加 --no-norm 关闭规范化。
 - 逐字时间优先用接口返回的字幕时间；接口没返回，或者加了 --asr，就用 faster-whisper 识别再对齐
   （模型名读环境变量 WHISPER_MODEL，默认 large-v3）。
 - 句间停顿默认 0.3 秒，单句可以在 script.json 里写 x_gap。
@@ -13,12 +14,13 @@
 
 音色只用用户本人的声音，或者拿到本人授权的声音。
 """
-import argparse, array, base64, difflib, hashlib, json, math, os, subprocess, sys, time, uuid, wave
+import argparse, array, base64, difflib, hashlib, json, math, os, re, subprocess, sys, time, uuid, wave
 import urllib.error, urllib.request
 
 SR = 48000
 TAIL = 0.5
-PUN = set('，。？！、；：,.?!;:“”"‘’「」『』（）()《》【】…—- 　')
+PUN = set('，。？！、；：,.?!;:“”"‘’「」『』（）()《》【】[]/~～…—- 　%‰$¥€£+％＄￥＋')
+VAD_PARAMS = {'min_silence_duration_ms': 300, 'speech_pad_ms': 150}
 DOUBAO_URL = 'https://openspeech.bytedance.com/api/v3/tts/unidirectional'
 
 
@@ -153,7 +155,8 @@ def asr(pcm):
                 _M.update(m=WhisperModel(os.environ.get('WHISPER_MODEL', 'large-v3'), device=dev, compute_type=ct), dev=dev)
             # 不能把稿子当 initial_prompt：whisper 会以为那些话已经说过，整段跳过
             segs, _ = _M['m'].transcribe(x, language='zh', word_timestamps=True, beam_size=5,
-                                         condition_on_previous_text=False, initial_prompt='以下是普通话的句子。')
+                                         condition_on_previous_text=False, initial_prompt='以下是普通话的句子。',
+                                         vad_filter=True, vad_parameters=VAD_PARAMS)
             return [(w.word.strip(), w.start, w.end) for s in segs for w in s.words if w.word.strip()]
         except Exception as e:
             if dev == 'cpu':
@@ -183,6 +186,85 @@ def snap(words, pcm):
     return out
 
 
+def micro_fade(pcm_bytes, ms=8, sr=SR):
+    """单句首尾做线性微淡入淡出（默认 8ms），消除硬切爆音。"""
+    n_samples = len(pcm_bytes) // 2
+    if n_samples < 2:
+        return pcm_bytes
+    fade = min(int(round(sr * ms / 1000.0)), n_samples // 2)
+    if fade <= 0:
+        return pcm_bytes
+    samples = array.array('h')
+    samples.frombytes(pcm_bytes[:n_samples * 2])
+    for i in range(fade):
+        g = i / fade
+        samples[i] = int(round(samples[i] * g))
+        samples[n_samples - 1 - i] = int(round(samples[n_samples - 1 - i] * g))
+    return samples.tobytes()
+
+
+def measure_lufs(wav_path):
+    """用 ffmpeg ebur128 测积分响度（LUFS），缺 ffmpeg 或静音时返回 None。"""
+    try:
+        r = subprocess.run(
+            ['ffmpeg', '-hide_banner', '-nostats', '-i', wav_path, '-af', 'ebur128=peak=true', '-f', 'null', '-'],
+            capture_output=True, text=True, encoding='utf-8', errors='replace',
+        )
+    except FileNotFoundError:
+        return None
+    if r.returncode != 0:
+        return None
+    vals = re.findall(r'I:\s+(-?[\d.]+)\s+LUFS', r.stderr)
+    return round(float(vals[-1]), 1) if vals else None
+
+
+def normalize_voice(wav_path, target_i=-16.0, target_tp=-1.5, do_norm=True):
+    """两遍 loudnorm 统一到标准人声响度（-16 LUFS / -1.5 dBTP，48kHz 单声道），返回实测 LUFS。"""
+    if not do_norm:
+        return measure_lufs(wav_path)
+    try:
+        p1 = subprocess.run(
+            ['ffmpeg', '-hide_banner', '-i', wav_path,
+             '-af', 'loudnorm=I=%.1f:TP=%.1f:LRA=11:print_format=json' % (target_i, target_tp),
+             '-f', 'null', '-'],
+            capture_output=True, text=True, encoding='utf-8', errors='replace',
+        )
+    except FileNotFoundError:
+        return None
+    if p1.returncode != 0:
+        return measure_lufs(wav_path)
+    m = re.search(r'\{[^{}]*"input_i"[^{}]*\}', p1.stderr, re.S)
+    if not m:
+        return measure_lufs(wav_path)
+    try:
+        j = json.loads(m.group(0))
+        keys = ('input_i', 'input_tp', 'input_lra', 'input_thresh', 'target_offset')
+        if not all(math.isfinite(float(j[k])) for k in keys):
+            return measure_lufs(wav_path)
+    except (ValueError, KeyError, TypeError):
+        return measure_lufs(wav_path)
+    af = (
+        'loudnorm=I=%.1f:TP=%.1f:LRA=11:measured_I=%s:measured_TP=%s:'
+        'measured_LRA=%s:measured_thresh=%s:offset=%s:linear=true'
+        % (target_i, target_tp, j['input_i'], j['input_tp'],
+           j['input_lra'], j['input_thresh'], j['target_offset'])
+    )
+    tmp = wav_path + '.norm.wav'
+    p2 = subprocess.run(
+        ['ffmpeg', '-v', 'error', '-y', '-i', wav_path, '-af', af,
+         '-ac', '1', '-ar', str(SR), '-c:a', 'pcm_s16le', tmp],
+        capture_output=True, text=True, encoding='utf-8', errors='replace',
+    )
+    if p2.returncode == 0 and os.path.exists(tmp):
+        os.replace(tmp, wav_path)
+    elif os.path.exists(tmp):
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+    return measure_lufs(wav_path)
+
+
 def spread(words):
     """词摊成一个字一个时刻，标点不算"""
     out = []
@@ -197,7 +279,7 @@ def align(text, spoken, t0, t1):
     """念出来的字对到字幕 text 的每个字上（念法和写法不同时，比如 7% 和 百分之七）。对不上的按前后平分。"""
     idx = [i for i, c in enumerate(text) if c not in PUN]
     T = [None] * len(text)
-    sm = difflib.SequenceMatcher(None, [text[i] for i in idx], [s[0] for s in spoken], autojunk=False)
+    sm = difflib.SequenceMatcher(None, [text[i].lower() for i in idx], [s[0].lower() for s in spoken], autojunk=False)
     for blk in sm.get_matching_blocks():
         for k in range(blk.size):
             T[idx[blk.a + k]] = spoken[blk.b + k][1:]
@@ -237,11 +319,13 @@ def main():
     ap.add_argument('--style', help='语气指令，只对支持的音色和模型有效')
     ap.add_argument('--model', help='接口的 model 参数，比如 seed-tts-2.0-expressive')
     ap.add_argument('--asr', action='store_true', help='不用接口的字幕时间，全部用语音识别对齐')
+    ap.add_argument('--no-norm', action='store_true', help='不做 -16 LUFS 响度规范化')
     ap.add_argument('--redo', action='store_true')
     ap.add_argument('--yes', action='store_true', help='确认花额度，真的调接口')
     a = ap.parse_args()
     proj = os.path.abspath(a.proj)
-    S = json.load(open(os.path.join(proj, '02-script', 'script.json'), encoding='utf-8'))
+    with open(os.path.join(proj, '02-script', 'script.json'), encoding='utf-8-sig') as f:
+        S = json.load(f)
     setup, synth = PROVIDERS[a.provider]
     cfg = setup(a)
     pub = {k: v for k, v in cfg.items() if not k.startswith('_') and v not in (None, '')}
@@ -253,7 +337,10 @@ def main():
         say = l.get('say') or l['text']
         key = hashlib.md5(json.dumps([a.provider, say, pub], ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()[:12]
         meta = os.path.join(work, l['id'] + '.json')
-        m = json.load(open(meta, encoding='utf-8')) if os.path.exists(meta) else {}
+        m = {}
+        if os.path.exists(meta):
+            with open(meta, encoding='utf-8-sig') as f:
+                m = json.load(f)
         if a.redo or m.get('key') != key or not os.path.exists(os.path.join(work, l['id'] + '.pcm')):
             m = None
             todo.append((l['id'], say))
@@ -280,13 +367,16 @@ def main():
                     if attempt == 2:
                         sys.exit('%s 合成失败：%s' % (lid, e))
                     time.sleep(2 + 3 * attempt)
-            open(raw, 'wb').write(seg)
+            with open(raw, 'wb') as f:
+                f.write(seg)
             m = {'key': key, 'say': say, 'words': words, 'usage': used}
-            json.dump(m, open(meta, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+            with open(meta, 'w', encoding='utf-8') as f:
+                json.dump(m, f, ensure_ascii=False, indent=1)
             called += 1
             billed += used or 0
         else:
-            seg = open(raw, 'rb').read()
+            with open(raw, 'rb') as f:
+                seg = f.read()
         dur0 = len(seg) / 2 / SR
         words = m.get('words')
         if words and words[-1][2] > dur0 + 0.3:
@@ -295,13 +385,14 @@ def main():
         if a.asr or not words:
             if m.get('asr') is None:
                 m['asr'] = snap(asr(seg), seg)
-                json.dump(m, open(meta, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+                with open(meta, 'w', encoding='utf-8') as f:
+                    json.dump(m, f, ensure_ascii=False, indent=1)
             words = m['asr']
             via.add('asr')
         else:
             via.add('api')
         if words:
-            a0, b0 = max(0.0, words[0][1] - 0.03), min(dur0, words[-1][2] + 0.08)
+            a0, b0 = max(0.0, words[0][1] - 0.03), min(dur0, words[-1][2] + 0.10)
         else:
             a0, b0 = 0.0, dur0
             print('%s 没拿到逐字时间，整句按字平分' % lid)
@@ -309,7 +400,7 @@ def main():
             gap = float(l.get('x_gap', S.get('x_gap', a.gap)))
             pcm += silence(gap)
             t += gap
-        cut = seg[int(a0 * SR) * 2:int(b0 * SR) * 2]
+        cut = micro_fade(seg[int(a0 * SR) * 2:int(b0 * SR) * 2], ms=8, sr=SR)
         d = len(cut) / 2 / SR
         spoken = [(c, s - a0 + t, e - a0 + t) for c, s, e in spread(words or [])]
         lines.append({'id': lid, 'text': text, 'start': round(t, 3), 'end': round(t + d, 3),
@@ -322,13 +413,18 @@ def main():
     out = os.path.join(proj, '03-voice', 'voice.wav')
     with wave.open(out, 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes(bytes(pcm))
+    lufs = normalize_voice(out, do_norm=not a.no_norm)
     total = round(len(pcm) / 2 / SR, 3)
     x = dict(pub, engine=a.provider, align='+'.join(sorted(via)), temp=a.provider == 'fake')
-    json.dump({'spec': 'studio/1', 'audio': '03-voice/voice.wav', 'duration': total, 'x_tts': x, 'lines': lines},
-              open(os.path.join(proj, '03-voice', 'words.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    wj = {'spec': 'studio/1', 'audio': '03-voice/voice.wav', 'duration': total, 'x_tts': x, 'lines': lines}
+    if lufs is not None:
+        wj['x_lufs'] = lufs
+    with open(os.path.join(proj, '03-voice', 'words.json'), 'w', encoding='utf-8') as f:
+        json.dump(wj, f, ensure_ascii=False, indent=1)
     bill_note = '（模拟接口，未产生费用）' if a.provider == 'fake' else ('，计费 %d 字' % billed if billed else '')
-    print('共 %d 句，%.1f 秒。这次调了接口 %d 次%s。写好了 03-voice/voice.wav 和 words.json'
-          % (len(lines), total, called, bill_note))
+    lufs_note = '，响度 %.1f LUFS' % lufs if lufs is not None else ''
+    print('共 %d 句，%.1f 秒%s。这次调了接口 %d 次%s。写好了 03-voice/voice.wav 和 words.json'
+          % (len(lines), total, lufs_note, called, bill_note))
 
 
 if __name__ == '__main__':

@@ -540,7 +540,7 @@ K.scene('article',{
    put(m.title,tf,58,80,700,'#17191d');y+=26;
    for(const para of arr(m.body)){put(para,bf,31,56,500,'#3b3e45');y+=22;}
    PH=Math.max(900,y+pad);page=els;}
-  if(p.img){const iw=p._im.naturalWidth,ih=p._im.naturalHeight,k=PW/(p.cssW??(iw===3200?1600:iw));PH=ih*PW/iw;
+  if(p.img){const iw=p._im.naturalWidth,ih=p._im.naturalHeight,k=PW/K.cssWidth(p._im,p.cssW);PH=ih*PW/iw;
    boxes=(Array.isArray(p.hl?.[0])?p.hl:p.hl?[p.hl]:[]).map(([x,y,w,h])=>[x*k,y*k,w*k,h*k]);}
   const zb=boxes.length?K.unionBox(boxes.map(([x,y,w,h])=>[x,y,x+w,y+h])):[PW*.1,PH*.12,PW*.7,PH*.22];
   // 页面绕自己的中心斜一点：页面上的点 → 世界坐标
