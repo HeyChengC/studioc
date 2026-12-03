@@ -7,6 +7,7 @@
   python studioc.py log <项目> <模块> <skill> [--in 文件 ...] [--out 文件 ...] [--fail] [--note 说明] [--version 1.2.0]
   python studioc.py check <项目> [模块 ...] [--deep]
   python studioc.py progress <项目>
+  python studioc.py open <项目>
   python studioc.py recipe <项目> "<配方名>"
   python studioc.py ask <项目> <模块> "<问题>" [--skill 名] [--options 甲 乙] [--default 0]
   python studioc.py answer <项目> <问题号> "<答案>"
@@ -22,7 +23,7 @@
 import argparse, datetime, json, os, re, sys, time
 
 SPEC = 'studio/1'
-VERSION = '0.8.9'
+VERSION = '0.9.0'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = [('01-topic', '选题'), ('02-script', '写稿'), ('03-voice', '配音'), ('04-assets', '素材'),
            ('05-edit', '剪辑出片'), ('06-cover', '封面·标题·标签'), ('07-compliance', '合规审核'), ('08-publish', '待发布')]
@@ -265,9 +266,7 @@ def cmd_new(parent, title, goal, aspect=None, duration=None, platforms=None):
     save(proj, pj)
     wj(P(proj, 'questions.json'), [])
     open(P(proj, 'log.jsonl'), 'a', encoding='utf-8').close()
-    tpl = os.path.join(ROOT, 'assets', 'progress.html')
-    if os.path.exists(tpl):
-        _copy(tpl, P(proj, 'progress.html'))
+    _sync_progress_html(proj, force=True)
     _refresh(proj)
     print(os.path.normpath(proj))
     return 0
@@ -843,26 +842,540 @@ def cmd_check(proj, mods, deep=False):
 
 
 # ---------- 进度页 ----------
+PROGRESS_TPL_RE = re.compile(r'<!--\s*studioc-progress:([^>]+?)-->')
+_MOD_DOING = {
+    '01-topic': ('敲定选题方向', '正在帮你定选题方向'),
+    '02-script': ('打磨口播稿', '正在帮你写口播稿'),
+    '03-voice': ('制作旁白配音', '正在制作旁白配音'),
+    '04-assets': ('搜集配图和音乐', '正在搜集配图和背景音乐'),
+    '05-edit': ('剪辑合成成片', '正在剪辑合成视频成片'),
+    '06-cover': ('设计封面和文案', '正在设计封面和各平台文案'),
+    '07-compliance': ('发前合规体检', '正在做发布前的合规体检'),
+    '08-publish': ('整理发布草稿', '正在整理各平台发布草稿'),
+}
+
+
+def _sync_progress_html(proj, force=False):
+    tpl = os.path.join(ROOT, 'assets', 'progress.html')
+    if not os.path.isfile(tpl):
+        return False
+    dst = P(proj, 'progress.html')
+    need = force or not os.path.exists(dst)
+    if not need:
+        try:
+            with open(tpl, encoding='utf-8', errors='ignore') as f:
+                tpl_txt = f.read()
+            with open(dst, encoding='utf-8', errors='ignore') as f:
+                dst_txt = f.read()
+        except OSError:
+            return False
+        m_tpl = PROGRESS_TPL_RE.search(tpl_txt)
+        tpl_ver = m_tpl.group(1).strip() if m_tpl else None
+        m_dst = PROGRESS_TPL_RE.search(dst_txt)
+        if '<!-- 占位页' in dst_txt:
+            need = (tpl_ver is not None) or (dst_txt != tpl_txt)
+        elif m_dst:
+            dst_ver = m_dst.group(1).strip()
+            need = bool(tpl_ver and dst_ver != tpl_ver)
+        else:
+            need = False
+    if need:
+        tmp = '%s.%x%x.tmp' % (dst, int(time.time() * 1e6), id(object()))
+        try:
+            _copy(tpl, tmp)
+            os.replace(tmp, dst)
+        except Exception:
+            try:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            except OSError:
+                pass
+            raise
+        return True
+    return False
+
+
+def _read_text(p, max_bytes=200000):
+    try:
+        with open(p, encoding='utf-8', errors='ignore') as f:
+            return f.read(max_bytes)
+    except OSError:
+        return None
+
+
+def _rj_dict(p):
+    obj = rj(p)
+    return obj if isinstance(obj, dict) else None
+
+
+def _norm_rel(proj, p):
+    if not p or not isinstance(p, str):
+        return None
+    s = p.strip().replace('\\', '/')
+    if not s:
+        return None
+    if os.path.isabs(s) or re.match(r'^[A-Za-z]:/', s):
+        try:
+            full = os.path.abspath(s)
+            base = os.path.abspath(proj)
+            if os.path.commonpath([base, full]) != base:
+                return None
+            s = os.path.relpath(full, base).replace(os.sep, '/')
+        except ValueError:
+            return None
+    else:
+        s = os.path.normpath(s).replace(os.sep, '/')
+        if s == '.' or s == '..' or s.startswith('../'):
+            return None
+    while s.startswith('./'):
+        s = s[2:]
+    return s or None
+
+
+def _existing_rel(proj, p):
+    r = _norm_rel(proj, p)
+    if not r:
+        return None
+    full = os.path.join(proj, *r.split('/'))
+    return r if os.path.isfile(full) else None
+
+
+def _md_field(text, labels):
+    pat = '|'.join(labels)
+    m = re.search(
+        r'^\s*[-*•]\s*(?:\*\*)?(?:' + pat + r')(?:[^：:\n]{0,12})?(?:\*\*)?\s*[：:]\s*(.+)$',
+        text,
+        re.M,
+    )
+    if m:
+        return m.group(1).strip().strip('*').strip()
+    m = re.search(r'^##+\s*(?:' + pat + r')[^\n]*\n+([^\n#>\-*•].+)$', text, re.M)
+    if m:
+        return m.group(1).strip()
+    return ''
+
+
+def _art_topic(proj):
+    txt = _read_text(P(proj, '01-topic', 'topic.md'))
+    if not txt:
+        return None
+    clean = re.sub(r'<!--.*?-->', '', txt, flags=re.S).strip()
+    if not clean:
+        return None
+    m_title = re.search(r'^#\s+(.+)$', clean, re.M)
+    title = m_title.group(1).strip().strip('*').strip() if m_title else ''
+    return {
+        'title': title,
+        'one_liner': _md_field(clean, ('一句话',)),
+        'audience': _md_field(clean, ('给谁看', '目标受众', '目标观众', '受众')),
+        'why_now': _md_field(clean, ('为什么现在', '切入时机', '时效')),
+        'raw': clean[:1200],
+    }
+
+
+def _art_script(proj):
+    s = _rj_dict(P(proj, '02-script', 'script.json'))
+    ftxt = _read_text(P(proj, '02-script', 'facts.md'))
+    if not s and not ftxt:
+        return None
+    title = s.get('title') if (s and isinstance(s.get('title'), str)) else None
+    raw_lines = [l for l in (s.get('lines') if (s and isinstance(s.get('lines'), list)) else []) if isinstance(l, dict)]
+    line_count = len(raw_lines)
+    char_count = sum(_count_chars(str(l.get('say') or l.get('text') or '')) for l in raw_lines)
+    est_sec = round(char_count / CPS, 1) if char_count > 0 else None
+    lines = [{'id': str(l.get('id') or ''), 'text': str(l.get('text') or '').strip()} for l in raw_lines[:80]]
+    facts_count = 0
+    unverified_count = 0
+    if ftxt:
+        rows = [ln.strip() for ln in ftxt.splitlines() if ln.strip().startswith('|')]
+        sep_re = re.compile(r'^\|\s*[-:]+(?:\s*\|\s*[-:]+)+\s*\|?$')
+        sep_idx = next((i for i, ln in enumerate(rows) if sep_re.match(ln)), None)
+        data_rows = rows[sep_idx + 1:] if sep_idx is not None else [
+            ln for ln in rows if not ('说法' in ln and '状态' in ln)
+        ]
+        data_rows = [ln for ln in data_rows if not sep_re.match(ln)]
+        facts_count = len(data_rows)
+        unverified_count = sum(1 for ln in data_rows if '待核' in ln)
+    return {
+        'title': title,
+        'line_count': line_count,
+        'char_count': char_count,
+        'est_sec': est_sec,
+        'lines': lines,
+        'facts_count': facts_count,
+        'unverified_count': unverified_count,
+    }
+
+
+def _art_voice(proj):
+    w = _rj_dict(P(proj, '03-voice', 'words.json'))
+    if not w:
+        return None
+    dur = w.get('duration')
+    tts = w.get('x_tts') if isinstance(w.get('x_tts'), dict) else {}
+    lufs = w.get('x_lufs')
+    return {
+        'audio': _existing_rel(proj, w.get('audio')),
+        'video': _existing_rel(proj, w.get('video')),
+        'duration': round(float(dur), 2) if isinstance(dur, (int, float)) and dur > 0 else None,
+        'is_temp': bool(tts.get('temp')),
+        'engine': tts.get('engine') if isinstance(tts.get('engine'), str) else None,
+        'lufs': round(float(lufs), 1) if isinstance(lufs, (int, float)) else None,
+    }
+
+
+def _art_assets(proj):
+    s = _rj_dict(P(proj, '04-assets', 'sources.json'))
+    if not s or not isinstance(s.get('items'), list):
+        return None
+    images, videos, bgm = [], [], []
+    sfx_count = 0
+    unknown_license_count = 0
+    for it in s['items']:
+        if not isinstance(it, dict) or it.get('x_unused'):
+            continue
+        rf = _existing_rel(proj, it.get('file'))
+        if not rf:
+            continue
+        lic_raw = it.get('license')
+        lic = str(lic_raw).strip() if lic_raw is not None else ''
+        if not lic or lic.lower() == 'unknown':
+            unknown_license_count += 1
+        lic_out = lic or 'unknown'
+        iid = str(it.get('id') or os.path.basename(rf))
+        note = str(it.get('note') or '').strip()
+        kind = it.get('kind')
+        if kind == 'image':
+            images.append({'id': iid, 'file': rf, 'note': note, 'license': lic_out})
+        elif kind == 'video':
+            videos.append({'id': iid, 'file': rf, 'note': note, 'license': lic_out})
+        elif kind == 'audio':
+            low_id = iid.lower()
+            low_rf = rf.lower()
+            low_note = note.lower()
+            is_sfx = (
+                low_id.startswith('sfx')
+                or '/sfx/' in low_rf
+                or it.get('x_role') == 'sfx'
+                or it.get('role') == 'sfx'
+                or (bool(it.get('x_freesound_key')) and isinstance(it.get('x_dur'), (int, float)) and it['x_dur'] < 10)
+                or (('音效' in note or '拟音' in note) and '底乐' not in note and '背景音乐' not in note and 'bgm' not in low_note)
+            )
+            if is_sfx:
+                sfx_count += 1
+            else:
+                credit = str(it.get('credit') or it.get('x_credit') or it.get('author') or '').strip()
+                bgm.append({'id': iid, 'file': rf, 'note': note, 'license': lic_out, 'credit': credit})
+    return {
+        'images': images,
+        'videos': videos,
+        'bgm': bgm,
+        'sfx_count': sfx_count,
+        'unknown_license_count': unknown_license_count,
+    }
+
+
+def _art_edit(proj):
+    film = _existing_rel(proj, '05-edit/film.mp4')
+    preview_video = None
+    for cand in ('05-edit/work/preview.mp4', '05-edit/film_preview.mp4'):
+        p = _existing_rel(proj, cand)
+        if p:
+            preview_video = p
+            break
+    review_sheet = None
+    for cand in ('05-edit/work/review_sheet.jpg', '05-edit/work/sheet.jpg', '05-edit/work/frame_latest.jpg', '05-edit/work/frame_latest.png'):
+        p = _existing_rel(proj, cand)
+        if p:
+            review_sheet = p
+            break
+    shots_txt = _read_text(P(proj, '05-edit', 'shots.md'))
+    shots_count = 0
+    if shots_txt:
+        shots_clean = re.sub(r'<!--.*?-->', '', shots_txt, flags=re.S)
+        shots_count = len(re.findall(r'^##\s+镜', shots_clean, re.M))
+    rev = _rj_dict(P(proj, '05-edit', 'review.json'))
+    review = None
+    if rev:
+        base = rev.get('base') if isinstance(rev.get('base'), dict) else {}
+        issues = rev.get('issues') if isinstance(rev.get('issues'), list) else []
+        review = {
+            'pass': rev.get('pass') if isinstance(rev.get('pass'), bool) else None,
+            'lufs': base.get('lufs') if 'lufs' in base else rev.get('lufs'),
+            'safe_area': base.get('safe_area') if 'safe_area' in base else rev.get('safe_area'),
+            'black_frames': base.get('black_frames') if 'black_frames' in base else rev.get('black_frames'),
+            'issues_count': len(issues),
+        }
+    if not any((film, preview_video, review_sheet, shots_count, review)):
+        return None
+    return {
+        'film': film,
+        'preview_video': preview_video,
+        'review_sheet': review_sheet,
+        'shots_count': shots_count,
+        'review': review,
+    }
+
+
+def _art_cover(proj):
+    m = _rj_dict(P(proj, '06-cover', 'meta.json'))
+    sheet = _existing_rel(proj, '06-cover/work/sheet.jpg')
+    if not m and not sheet:
+        return None
+    m = m or {}
+    covers = []
+    for c in (m.get('covers') if isinstance(m.get('covers'), list) else []):
+        rc = _existing_rel(proj, c)
+        if rc:
+            covers.append(rc)
+    titles = [str(t).strip() for t in (m.get('titles') if isinstance(m.get('titles'), list) else [])
+              if isinstance(t, str) and t.strip()]
+    desc = m.get('desc') if isinstance(m.get('desc'), str) else ''
+    tags = [str(t).strip() for t in (m.get('tags') if isinstance(m.get('tags'), list) else [])
+            if isinstance(t, str) and t.strip()]
+    raw_ch = m.get('chosen')
+    chosen = None
+    if isinstance(raw_ch, dict) and raw_ch:
+        chosen = dict(raw_ch)
+        if isinstance(chosen.get('cover'), str):
+            chosen['cover'] = _norm_rel(proj, chosen['cover'])
+        if isinstance(chosen.get('covers'), dict):
+            chosen['covers'] = {str(k): _norm_rel(proj, v) for k, v in chosen['covers'].items() if _norm_rel(proj, v)}
+    raw_pp = m.get('per_platform')
+    per_platform = {}
+    if isinstance(raw_pp, dict):
+        for pk, pv in raw_pp.items():
+            if isinstance(pv, dict):
+                npv = dict(pv)
+                if isinstance(npv.get('cover'), str):
+                    npv['cover'] = _norm_rel(proj, npv['cover'])
+                per_platform[str(pk)] = npv
+    return {
+        'covers': covers,
+        'sheet': sheet,
+        'titles': titles,
+        'desc': desc,
+        'tags': tags,
+        'chosen': chosen,
+        'per_platform': per_platform,
+    }
+
+
+def _art_compliance(proj):
+    c = _rj_dict(P(proj, '07-compliance', 'issues.json'))
+    if not c:
+        return None
+    raw_items = [it for it in (c.get('items') if isinstance(c.get('items'), list) else []) if isinstance(it, dict)]
+    rank = {'block': 0, 'warn': 1, 'info': 2}
+    ordered = sorted(raw_items, key=lambda it: rank.get(it.get('level'), 3))
+    items = [{
+        'level': it.get('level'),
+        'where': it.get('where'),
+        'text': it.get('text'),
+        'why': it.get('why'),
+        'fix': it.get('fix'),
+        'back_to': it.get('back_to'),
+    } for it in ordered[:30]]
+    return {
+        'stage': c.get('stage'),
+        'ai_declare': bool(c.get('x_ai_declare')),
+        'block_count': sum(1 for it in raw_items if it.get('level') == 'block'),
+        'warn_count': sum(1 for it in raw_items if it.get('level') == 'warn'),
+        'info_count': sum(1 for it in raw_items if it.get('level') == 'info'),
+        'items': items,
+    }
+
+
+def _art_publish(proj):
+    d = P(proj, '08-publish')
+    out = []
+    if os.path.isdir(d):
+        for f in sorted(os.listdir(d)):
+            if not f.endswith('.json'):
+                continue
+            o = _rj_dict(os.path.join(d, f))
+            if o:
+                out.append({
+                    'platform': o.get('platform') or os.path.splitext(f)[0],
+                    'status': o.get('status'),
+                    'url': o.get('url'),
+                    'title': o.get('title'),
+                })
+    return out
+
+
+def _collect_artifacts(proj):
+    parsers = (
+        ('topic', _art_topic, None),
+        ('script', _art_script, None),
+        ('voice', _art_voice, None),
+        ('assets', _art_assets, None),
+        ('edit', _art_edit, None),
+        ('cover', _art_cover, None),
+        ('compliance', _art_compliance, None),
+        ('publish', _art_publish, []),
+    )
+    out = {}
+    for key, fn, fallback in parsers:
+        try:
+            out[key] = fn(proj)
+        except Exception:
+            out[key] = fallback
+    return out
+
+
+def _build_summary(pj, mods, open_qs, artifacts):
+    act = [m for m in mods if m.get('status') != 'skip']
+    total = len(act)
+    done = sum(1 for m in act if m.get('status') == 'done')
+    doing_mods = [m for m in act if m.get('status') == 'doing']
+    back_mods = [m for m in act if m.get('status') == 'back']
+    todo_mods = [m for m in act if m.get('status') == 'todo']
+    doing = len(doing_mods)
+    back = len(back_mods)
+    if total == 0:
+        percent = 100
+    else:
+        score = 0.0
+        for m in act:
+            st = m.get('status')
+            if st == 'done':
+                score += 1.0
+            elif st == 'doing':
+                p = m.get('progress')
+                p = float(p) if isinstance(p, (int, float)) and p > 0 else 0.35
+                score += min(0.95, max(0.08, p))
+        percent = max(0, min(100, int(round(score / total * 100))))
+
+    voice_art = artifacts.get('voice') or {}
+    script_art = artifacts.get('script') or {}
+    fmt_dur = (pj.get('format') or {}).get('duration')
+    if isinstance(voice_art.get('duration'), (int, float)) and voice_art['duration'] > 0:
+        duration_sec = round(float(voice_art['duration']), 1)
+    elif isinstance(script_art.get('est_sec'), (int, float)) and script_art['est_sec'] > 0:
+        duration_sec = round(float(script_art['est_sec']), 1)
+    elif isinstance(fmt_dur, (int, float)) and fmt_dur > 0:
+        duration_sec = round(float(fmt_dur), 1)
+    else:
+        duration_sec = None
+
+    comp = artifacts.get('compliance') or {}
+    block_count = comp.get('block_count') or 0
+    is_temp_voice = bool(voice_art.get('is_temp'))
+    cover_art = artifacts.get('cover') or {}
+    has_cover = bool(cover_art.get('covers'))
+    cover_unchosen = bool(has_cover and not cover_art.get('chosen'))
+    has_film = bool((artifacts.get('edit') or {}).get('film'))
+
+    needs_action = False
+    action_text = ''
+    if open_qs:
+        stage_label = '等你拍板'
+        if len(open_qs) == 1:
+            headline = '有个小问题等你拍板，确认后马上继续'
+        else:
+            headline = '有 %d 个小问题等你拍板，确认后马上继续' % len(open_qs)
+        needs_action = True
+        action_text = '请看下方待确认的问题，直接回复你的想法就行'
+    elif back_mods:
+        stage_label = '打磨修改中'
+        headline = '正在按意见重新打磨「%s」' % back_mods[0]['name']
+    elif doing_mods:
+        if len(doing_mods) == 1:
+            stage_label, verb = _MOD_DOING.get(doing_mods[0]['id'], (doing_mods[0]['name'], '正在推进' + doing_mods[0]['name']))
+            headline = '%s，进展会自动同步到这里' % verb
+        else:
+            names = '和'.join(m['name'] for m in doing_mods[:2])
+            stage_label = '%s同步进行' % names
+            headline = '正在同步推进%s，进展会自动更新' % names
+    elif total > 0 and done == total:
+        if block_count > 0:
+            stage_label = '发前待确认'
+            if has_film and has_cover:
+                headline = '成片和封面已就绪，发前还有 %d 项需处理' % block_count
+            elif has_film:
+                headline = '成片已就绪，发前还有 %d 项需处理' % block_count
+            else:
+                headline = '制作已基本完成，发前还有 %d 项需处理' % block_count
+            needs_action = True
+            if is_temp_voice and block_count == 1 and cover_unchosen:
+                action_text = '当前为试听配音，看完样片后换正式声音并挑一版封面就能发布'
+            elif is_temp_voice and block_count == 1:
+                action_text = '当前为试听配音，确认样片满意后换正式声音即可发布'
+            elif cover_unchosen:
+                action_text = '请先处理发前体检的 %d 项必改内容，再挑一版喜欢的封面' % block_count
+            else:
+                action_text = '请查看发前体检中的 %d 项必改内容，处理完即可放心发布' % block_count
+        elif cover_unchosen:
+            stage_label = '等你挑封面'
+            headline = '视频和封面都做好了，挑一版封面就能收尾'
+            needs_action = True
+            action_text = '看看封面和标题方案，告诉我你最喜欢哪一版'
+        else:
+            stage_label = '全部完成'
+            headline = '全部制作完成，可以随时查看成片和文案'
+    elif done == 0:
+        stage_label = '准备开工'
+        headline = '项目已建好，准备开始第一步'
+    else:
+        nxt = todo_mods[0] if todo_mods else None
+        stage_label = ('下一步：' + nxt['name']) if nxt else '等待下一步'
+        headline = ('已完成 %d/%d 步，接下来准备%s' % (done, total, nxt['name'])) if nxt else ('已完成 %d/%d 步' % (done, total))
+        if block_count > 0:
+            needs_action = True
+            action_text = '发前体检发现 %d 项需处理，建议先看一眼再继续' % block_count
+        elif cover_unchosen:
+            needs_action = True
+            action_text = '封面方案已出，可以顺手挑一版喜欢的封面和标题'
+
+    return {
+        'total': total,
+        'done': done,
+        'doing': doing,
+        'back': back,
+        'percent': percent,
+        'stage_label': stage_label,
+        'headline': headline,
+        'needs_action': needs_action,
+        'action_text': action_text,
+        'duration_sec': duration_sec,
+    }
+
+
 def _preview(proj, k, status):
     if k == '06-cover':
-        m = rj(P(proj, '06-cover', 'meta.json'))
-        if isinstance(m, dict):
+        m = _rj_dict(P(proj, '06-cover', 'meta.json'))
+        if m:
             ch = m.get('chosen')
             if isinstance(ch, dict) and ch.get('cover'):
-                return ch.get('cover')
-            if m.get('covers'):
-                return m.get('covers')[0]
+                p = _existing_rel(proj, ch.get('cover')) or _norm_rel(proj, ch.get('cover'))
+                if p:
+                    return p
+            covers = m.get('covers')
+            if isinstance(covers, list):
+                for c in covers:
+                    p = _existing_rel(proj, c)
+                    if p:
+                        return p
+                if covers and isinstance(covers[0], str):
+                    p = _norm_rel(proj, covers[0])
+                    if p:
+                        return p
+        sh = _existing_rel(proj, '06-cover/work/sheet.jpg')
+        if sh:
+            return sh
     if k == '05-edit':
-        order = ['work/frame_latest.jpg', 'work/frame_latest.png', 'film.mp4']
+        order = ['work/frame_latest.jpg', 'work/frame_latest.png', 'work/review_sheet.jpg', 'work/sheet.jpg', 'film.mp4']
         if status == 'done':
-            order = ['film.mp4'] + order[:2]
+            order = ['film.mp4', 'work/review_sheet.jpg', 'work/sheet.jpg', 'work/frame_latest.jpg', 'work/frame_latest.png']
         for f in order:
-            if os.path.exists(P(proj, '05-edit', f)):
-                return '05-edit/' + f
+            p = _existing_rel(proj, '05-edit/' + f)
+            if p:
+                return p
     d = P(proj, k)
     if os.path.isdir(d):
         for f in sorted(os.listdir(d)):
-            if f.lower().endswith(IMG):
+            if f.lower().endswith(IMG) and os.path.isfile(os.path.join(d, f)):
                 return '%s/%s' % (k, f)
     return None
 
@@ -872,7 +1385,7 @@ def _refresh(proj):
     logs = []
     lp = P(proj, 'log.jsonl')
     if os.path.exists(lp):
-        with open(lp, encoding='utf-8') as f:
+        with open(lp, encoding='utf-8', errors='ignore') as f:
             for line in f:
                 line = line.strip()
                 if line:
@@ -882,11 +1395,14 @@ def _refresh(proj):
                         pass
     q = rj(P(proj, 'questions.json'), [])
     q = q if isinstance(q, list) else []
+    open_qs = [x for x in q if isinstance(x, dict) and x.get('answer') is None]
     mods = []
     for k, name in MODULES:
         r = _canon_recipe_entry(pj['recipe'].get(k))
         st = pj['status'].get(k, 'todo')
         live = pj['live'].get(k, {})
+        if not isinstance(live, dict):
+            live = {}
         d = P(proj, k)
         outs = sorted(rel(proj, os.path.join(d, f)) for f in os.listdir(d)
                       if os.path.isfile(os.path.join(d, f))) if os.path.isdir(d) else []
@@ -896,13 +1412,17 @@ def _refresh(proj):
                      'progress': live.get('progress'), 'note': live.get('note'),
                      'started': live.get('started'), 'ended': live.get('ended'),
                      'outputs': outs[:12], 'preview': _preview(proj, k, st)})
+    artifacts = _collect_artifacts(proj)
+    summary = _build_summary(pj, mods, open_qs, artifacts)
     data = {'spec': SPEC, 'id': pj.get('id'), 'title': pj.get('title'), 'updated': now(),
-            'goal': pj.get('goal'), 'format': pj.get('format'), 'input': pj.get('input'), 'modules': mods,
-            'questions': [x for x in q if isinstance(x, dict) and x.get('answer') is None],
+            'goal': pj.get('goal'), 'format': pj.get('format'), 'platforms': _project_platforms(pj),
+            'input': pj.get('input'), 'summary': summary, 'modules': mods, 'artifacts': artifacts,
+            'questions': open_qs,
             'log': [{'t': x.get('t'), 'module': x.get('module'), 'skill': x.get('skill'), 'ok': x.get('ok', True),
                      'text': '%s：%s' % (x.get('skill') or '', x.get('note') or ('完成' if x.get('ok', True) else '失败'))}
                     for x in logs[-30:]]}
-    _atomic(P(proj, 'progress.js'), 'window.STUDIO_PROGRESS = ' + json.dumps(data, ensure_ascii=False, indent=1) + ';\n')
+    payload = json.dumps(data, ensure_ascii=False, indent=1).replace('\u2028', '\\u2028').replace('\u2029', '\\u2029')
+    _atomic(P(proj, 'progress.js'), 'window.STUDIO_PROGRESS = ' + payload + ';\n')
     return 0
 
 
@@ -944,7 +1464,23 @@ def cmd_log(proj, *a, **k):
 
 def cmd_progress(proj):
     with locked(proj):
+        _sync_progress_html(proj)
         return _refresh(proj)
+
+
+def cmd_open(proj):
+    from pathlib import Path
+    import webbrowser
+    with locked(proj):
+        _sync_progress_html(proj)
+        _refresh(proj)
+    uri = Path(os.path.abspath(P(proj, 'progress.html'))).as_uri()
+    print(uri)
+    try:
+        webbrowser.open(uri, new=2)
+    except Exception:
+        pass
+    return 0
 
 
 # ---------- 问题：skill 交回给 Studio C，Studio C 一次问用户 ----------
@@ -1474,6 +2010,7 @@ def main(argv=None):
     p.add_argument('--fail', action='store_true'); p.add_argument('--note', default=''); p.add_argument('--version')
     p = sp.add_parser('check'); p.add_argument('proj'); p.add_argument('modules', nargs='*'); p.add_argument('--deep', action='store_true')
     p = sp.add_parser('progress'); p.add_argument('proj')
+    p = sp.add_parser('open'); p.add_argument('proj')
     p = sp.add_parser('recipe'); p.add_argument('proj'); p.add_argument('name')
     p = sp.add_parser('ask'); p.add_argument('proj'); p.add_argument('module'); p.add_argument('question')
     p.add_argument('--skill'); p.add_argument('--options', nargs='*'); p.add_argument('--default')
@@ -1498,6 +2035,8 @@ def main(argv=None):
         return cmd_check(a.proj, a.modules, a.deep)
     if a.cmd == 'progress':
         return cmd_progress(a.proj)
+    if a.cmd == 'open':
+        return cmd_open(a.proj)
     if a.cmd == 'recipe':
         return cmd_recipe(a.proj, a.name)
     if a.cmd == 'ask':

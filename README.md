@@ -6,7 +6,7 @@
 <p>做视频到待发布，拆成 8 个模块。Studio C 是总包：只有它和用户说话，各模块的 skill 只管干活，随时可换。</p>
 
 <p>
-  <a href="studioc/CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.8.10-C2410C?style=flat-square" alt="Version 0.8.10"></a>
+  <a href="studioc/CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.0-C2410C?style=flat-square" alt="Version 0.9.0"></a>
   <a href="SPEC.md"><img src="https://img.shields.io/badge/spec-studio%2F1-16181D?style=flat-square" alt="Spec studio/1"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B%20(stdlib)-26427A?style=flat-square" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/modules-8%20%C2%B7%2015%20Built--in%20Skills-15803D?style=flat-square" alt="8 Modules, 15 Skills">
@@ -34,9 +34,9 @@
 
 Studio C 的做法很简单：把整条流程切成 **8 个模块**，配一个只用 Python 标准库写的调度工具（`engine/studioc.py`）和一份统一的文件格式（[`studio/1`](SPEC.md)）。
 
-- **只有总包和用户说话。** 子 skill 不直接打断你。有需要拍板的事，记进 `questions.json`，等走到最近的停顿点一起问完。
+- **只有总包和用户说大白话。** 子 skill 不直接打断你；总包按 [`studioc/references/talk.md`](studioc/references/talk.md) 全程去黑话、分阶段极简播报进度，有需要拍板的事记进 `questions.json`，到最近停顿点连同可直接照抄的回复示例一起问完。
 - **少让你做决定。** 开做前一次问清风格、画幅、发布平台；过程中只在选题（没给题目时）、稿子确认、成片、封面标题、合规要改原意，以及登录/花钱/发布处停下来。其余按推荐直接做，收尾列一张「替你定了这些」。
-- **每条片一个项目文件夹。** 你发来的口播、文稿、参考视频先收进 `00-input/`，原件不动；每个模块只写自己编号的目录。读写状态靠 `.lock` 文件锁排队，所以 `03 配音` 和 `04 素材` 可以同时跑，进度页 `progress.html` 也会跟着刷新。
+- **每条片一个项目文件夹，配实时可视化进度看板。** 你发来的口播、文稿、参考视频先收进 `00-input/`，原件不动；每个模块只写自己编号的目录，读写状态靠 `.lock` 文件锁排队，所以 `03 配音` 和 `04 素材` 可以同时跑。开做即提供离线可双击打开的实时进度看板 `progress.html`（暖白/暗房双主题、小白/专业双视图、内嵌成片/配音播放、封面灯箱、分平台文案一键复制与红黄绿发前体检，每几秒自动无闪烁刷新）。
 - **主 skill 加外接，随时可换。** 最核心的是 `05-edit` 里的风格 skill。别人写好的风格不用按 Studio C 重改，总包读懂后在 `adapters/` 写一份转换就能接上。以后升级 Studio C，只换总包本身，不动你装的 skill、配方和做过的片子。
 - **几条硬规矩。** 临时占位配音（`voicetemp`）不让进终审和发布；配音只用本人或拿到授权的声音，用了 AI 配音自动联动 07/08 勾平台声明；成片要过 `-14 LUFS`、安全区、无黑屏检查；`08` 只把发布页填好，不点发布，不抢前台。
 
@@ -58,7 +58,7 @@ Studio C 的做法很简单：把整条流程切成 **8 个模块**，配一个�
 
 ## 8 个模块和内置 Skill
 
-`v0.8.10` 已内置 **15 个原生与外接 skill**（覆盖 `02–08` 全链路，含 `wallstreet`/`lawbrief` 两套 `05` 风格与 `cover`/`coverai` 两套 `06` 封面主 skill，`01` 选题留给按行业接入）：
+`v0.9.0` 已内置 **15 个原生与外接 skill**（覆盖 `02–08` 全链路，含 `wallstreet`/`lawbrief` 两套 `05` 风格与 `cover`/`coverai` 两套 `06` 封面主 skill，并附 5 套公开风格转换层，`01` 选题留给按行业接入）：
 
 | 模块 | 干什么 | 产出（见 [`SPEC.md`](SPEC.md)） | 内置 Skill | 角色 | 做什么 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
@@ -179,7 +179,7 @@ python ~/.claude/skills/studioc/engine/studioc.py doctor --only publish voicehos
     ├── project.json                  画幅、时长、平台、配方和各模块状态
     ├── questions.json                子 skill 交回给总包的待问问题
     ├── log.jsonl                     每步运行日志（也是风格的验证记录）
-    ├── progress.html / progress.js   本地实时进度页（每 3 秒自动刷新）
+    ├── progress.html / progress.js   离线实时可视化进度看板（自动无闪烁刷新，可看片/听音/复制文案）
     ├── 00-input/                     你给的原件，不改：ref/ script/ audio/ host/ other/
     ├── 01-topic/                     topic.md
     ├── 02-script/                    script.json  [facts.md]
@@ -212,7 +212,7 @@ python ~/.claude/skills/studioc/engine/studioc.py doctor --only publish voicehos
 | `studioc.py prefer [<模块> <skill> [--addons ...] \| --clear <模块>]` | 查看或记下每个模块的默认 skill（`voicetemp` 不让记成默认） |
 | `studioc.py recipe <项目> "<配方名>"` | 把这次的模块组合存进 `recipes/<名>.json` |
 | `studioc.py doctor [--fix] [--only <skill> ...]` | 查环境，加 `--fix` 走国内镜像自动装 |
-| `studioc.py progress <项目>` · `version` | 刷新进度页 / 看当前版本 |
+| `studioc.py progress <项目>` · `open <项目>` · `version` | 刷新进度页（自动升级旧页）/ 浏览器主动打开实时进度页 / 看当前版本 |
 
 <details>
 <summary><strong>环境变量参考（点击展开）</strong></summary>
@@ -243,8 +243,10 @@ python ~/.claude/skills/studioc/engine/studioc.py doctor --only publish voicehos
 - **换掉**：`SKILL.md`、`CHANGELOG.md`、`engine/`、`references/`、`assets/`
 - **不动**：`config.json`、`registry.json`、`env.json`、`modules/`、`adapters/`、`recipes/`，以及你的所有项目和 `_profiles/`
 
-### 当前状态（v0.8.10）
+### 当前状态（v0.9.0）
 
+- [x] 总包交互规范：`references/talk.md` 小白大白话、去黑话、多段极简进度同步与带回复示例的停顿确认
+- [x] 重新设计 `assets/progress.html` 进度页：离线 `file://` 实时可视化制片预览看板（暖白/暗房双主题、小白/专业双视图、成片/配音内嵌播放、封面对比与灯箱、分平台文案一键复制、红黄绿发前体检）
 - [x] `02-script`：`script`（风格档案、写稿、整理原稿、口播转稿、lint）
 - [x] `03-voice`：`voicehost`、`voiceapi`（豆包实测通过）、`voicetemp`（终审与发布硬拦）
 - [x] `04-assets`：`media`、`mediaclip`、`medianews`、`mediabgm`（国内直连、出处授权、CC BY 自动署名）
@@ -253,7 +255,6 @@ python ~/.claude/skills/studioc/engine/studioc.py doctor --only publish voicehos
 - [x] `07-compliance`：`check`（37 条规则核实至 `2026-12-01`）
 - [x] `08-publish`：`publish`（五平台待发布交接：抖音/B站/视频号自动填、小红书手动交接、X 文字当先）
 - [ ] 用真人口播从 `00` 跑到 `08` 完整串测含发布页填表
-- [ ] 重新设计 `assets/progress.html` 进度页
 - [ ] 补齐 `01-topic` 默认选题主 skill
 
 完整记录见 [**studioc/CHANGELOG.md**](studioc/CHANGELOG.md) 和 [**studioc/TODO.md**](studioc/TODO.md)。

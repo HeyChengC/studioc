@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0.9.0（2026-12-03）
+- **小白大白话交互规范（`references/talk.md` + `SKILL.md`）**：新增 `references/talk.md` 并升级总包 `SKILL.md`，全面落地「小白大白话、去黑话、多段极简同步进度、带傻瓜回复示例的停顿确认、建项目主动打开并引导实时进度页」总调度对话规范
+- **实时可视化制片预览看板（`assets/progress.html`）**：重设计零依赖单文件看板，支持离线 `file://` 自动无闪烁刷新、画廊暖白/影院暗房双主题、8 步交互式流程轨、内嵌成片视频（自动带封面海报）与配音播放器、封面对比与 160px 缩略图灯箱、抖音/视频号/小红书等分平台文案一键复制、红黄绿发前体检卡片与小白/专业双视图切换
+- **引擎数据与主动引导能力（`engine/studioc.py` `0.9.0`）**：`_refresh` 向 `progress.js` 增量注入 `platforms`、`summary` 及 `artifacts`（选题/口播稿/配音/素材/成片/封面文案/合规/发布全量结构化预览，100% 向前兼容旧字段）；`progress` 命令支持自动平滑升级旧占位进度页；新增 `studioc.py open <项目>` 一键在默认浏览器主动打开并输出标准 `file:///` 链接
+- **文档同步**：更新 `references/spec.md`、`TODO.md` 与根目录 `README.md` 至 `0.9.0`
+
 ## 0.8.10（2026-12-03）
 - `05-edit / adapters`：新增 5 套公开风格转换层（`adapters/` 下 `.md` 说明 + `.py` 机械转换脚本）：`wallstreet-explainer`、`vibe-knowledge-film`、`mixcut`、`bighead-collage`、`comic-scroll-explainer`，不改动原风格仓库即可按 `studio/1` 契约接入 Studio C
 - 更新 `modules/05-edit/README.md`「可以接的公开风格」清单，补全全部 5 个公开风格仓库链接与简介

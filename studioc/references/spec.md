@@ -252,33 +252,53 @@ skill 用 `studioc.py ask` 加问题，Studio C 用 `studioc.py answer` 写回�
   - `04-assets/sources.json` → 它的 `assets/manifest.json`
   - 它的工程放在 `05-edit/work/`，成片拷成 `05-edit/film.mp4`
 
-## 进度页（页面由 ChengC 设计，这里只定数据）
+## 进度页（实时可视化制片预览看板）
 
-- Studio C 在项目根目录生成 `progress.html`，开工时打开给用户看；之后每走完一步、每有一个要问的问题，就更新一次数据。
+- Studio C 在项目根目录生成 `progress.html`（来源 `assets/progress.html`），开工时即提供给用户；之后每走完一步、每有一个要问的问题，就更新一次数据。
+- `assets/progress.html`（`v0.9.0` 起）为完整的零依赖单文件离线实时可视化看板：
+  - 离线 `file://` 双击即开、定时无闪烁自动刷新；旧项目执行 `studioc.py progress` 可自动平滑升级旧占位页；
+  - 支持画廊暖白 / 影院暗房双主题，以及「小白大白话视图 / 专业明细视图」切换；
+  - 内置 8 步交互式流程轨、内嵌成片视频与配音播放器、封面候选对比与灯箱放大（含 160px 缩略图检查）、分平台标题/简介/标签一键复制，以及红黄绿发前合规体检卡片。
 - 页面和数据分开：Studio C 每次只重写 `progress.js`，页面不动。
-  - `progress.js` 内容是 `window.STUDIO_PROGRESS = {...};`。用 js 不用 json，因为双击打开的本地页面（file://）读不了 json，但能加载同目录的 js。
+  - `progress.js` 内容是 `window.STUDIO_PROGRESS = {...};`。用 js 不用 json，因为双击打开的本地页面（`file://`）读不了 json，但能加载同目录的 js。
   - 页面每隔几秒重新加载一次 `progress.js`（地址后面加时间戳防缓存），实现实时刷新。
-- 数据从 `project.json`、`log.jsonl`、`questions.json`、各模块的产出里汇总：
+- 数据从 `project.json`、`log.jsonl`、`questions.json` 和各模块的产出里汇总；`v0.9.0` 按「只加不删」总规矩增量注入 `platforms`、`summary`、`artifacts`，**100% 向前兼容原有全部字段**（`spec`、`id`、`title`、`updated`、`goal`、`format`、`input`、`modules`、`questions`、`log` 保持不变）：
 
 ```js
 window.STUDIO_PROGRESS = {
   spec: "studio/1",
   id: "2026-11-27_律师口播",
+  title: "律师口播示例",
   updated: "2026-11-27T10:15:30",
   goal: ["film", "cover", "publish"],
+  format: {aspect: "9:16", duration: 60},
+  platforms: ["douyin", "channels"],       // v0.9.0 新增：目标发布平台列表
+  summary: {                               // v0.9.0 新增：顶栏总览指标（完成进度、当前阶段、时长、待确认数等）
+    /* done / total / percent / stage / duration_sec / pending_questions 等 */
+  },
   modules: [
-    {id: "03-voice", name: "配音", skill: "真人口播精修", status: "done", started: "…", ended: "…",
+    {id: "03-voice", name: "配音", skill: "voicehost", addons: [], status: "done", started: "…", ended: "…",
      outputs: ["03-voice/words.json"], preview: null},
-    {id: "05-edit", name: "剪辑出片", skill: "wallstreet", status: "doing", progress: 0.4,
+    {id: "05-edit", name: "剪辑出片", skill: "wallstreet", addons: ["sound"], status: "doing", progress: 0.4,
      note: "渲染到第 6 镜", preview: "05-edit/work/frame_latest.jpg"}
   ],
+  artifacts: {                             // v0.9.0 新增：8 个模块的结构化预览产出（缺省为空或 null）
+    topic:      { /* 01 选题：标题、核心角度与摘要 */ },
+    script:     { /* 02 口播稿：分句/字数、预估时长与事实核查摘要 */ },
+    voice:      { /* 03 配音：音频路径、时长、是否临时音色及逐字轴摘要 */ },
+    assets:     { /* 04 素材：图片/视频/新闻截图/配乐分类清单与授权统计 */ },
+    edit:       { /* 05 成片：成片视频路径、最新渲染帧、分镜与 review.json 审片指标 */ },
+    cover:      { /* 06 封面文案：候选封面图、160px 联系表与分平台标题/简介/标签 */ },
+    compliance: { /* 07 合规体检：红黄绿等级结论、问题分组与报告摘要 */ },
+    publish:    { /* 08 待发布：各平台填表/交接状态与核对截图 */ }
+  },
   questions: [{id: "q1", ask: "第 3 镜用哪张照片？", options: ["…"]}],
   log: [{t: "…", module: "03-voice", text: "逐字对齐完成，28.8 秒"}]
 };
 ```
 - `status` 和 `project.json` 一样：`todo` / `doing` / `done` / `skip` / `back`；`progress` 是 0–1，只有能算出来的模块才写。
 - `preview` 放这一步可以给人看的东西：封面图、成片帧、成片路径。
-- 页面怎么长、放哪些东西，等 ChengC 的设计；数据字段不够再加，按总规矩只加不删。
+- `platforms`、`summary`、`artifacts` 均为 `v0.9.0` 增量扩展字段：所有原有字段保持 100% 兼容，旧数据可在新版看板中自动降级展示；后续如需扩展字段，继续遵守「只加不删」的总规矩。
 
 ## registry.json（studioc 根目录：接入了哪些 skill）
 
