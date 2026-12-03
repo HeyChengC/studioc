@@ -22,7 +22,7 @@
 import argparse, datetime, json, os, re, sys, time
 
 SPEC = 'studio/1'
-VERSION = '0.8.8'
+VERSION = '0.8.9'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = [('01-topic', '选题'), ('02-script', '写稿'), ('03-voice', '配音'), ('04-assets', '素材'),
            ('05-edit', '剪辑出片'), ('06-cover', '封面·标题·标签'), ('07-compliance', '合规审核'), ('08-publish', '待发布')]
@@ -129,7 +129,8 @@ def _copy(src, dst):
 
 
 def safe(name):
-    return re.sub(r'[\\/:*?"<>|\s]+', '_', str(name)).strip('_') or 'untitled'
+    s = str(name).replace('%', '\uFF05')
+    return re.sub(r'[\\/:*?"<>|#&\s]+', '_', s).strip('_') or 'untitled'
 
 
 def mod(m):
@@ -1006,7 +1007,11 @@ def _which(name):
 def _out(cmd, cwd=None, env=None, timeout=1200):
     import subprocess
     e = dict(os.environ)
-    e.update(env or {})
+    for k, v in (env or {}).items():
+        if v is None:
+            e.pop(k, None)
+        else:
+            e[k] = v
     cmd = [_which(cmd[0]) or cmd[0]] + list(cmd[1:])
     try:
         r = subprocess.run(cmd, cwd=cwd, env=e, capture_output=True, text=True,
@@ -1021,8 +1026,9 @@ def _py():
 
 
 def _has_py(m):
-    import importlib.util
+    import importlib, importlib.util
     try:
+        importlib.invalidate_caches()
         return importlib.util.find_spec(m) is not None
     except Exception:
         return False
@@ -1039,7 +1045,19 @@ def _abs(path):
 
 def _font_dirs():
     cfg = rj(os.path.join(ROOT, 'config.json'), {})
-    ds = list((cfg or {}).get('font_dirs') or []) if isinstance(cfg, dict) else []
+    ds = []
+    env_fonts = (os.environ.get('WALLSTREET_FONTS_DIR') or '').strip()
+    if env_fonts:
+        ef = os.path.abspath(os.path.expanduser(env_fonts))
+        if os.path.isdir(ef):
+            ds.append(ef)
+    if isinstance(cfg, dict):
+        ds.extend(cfg.get('font_dirs') or [])
+        pr = cfg.get('projects_root')
+        if isinstance(pr, str) and pr.strip():
+            pf = os.path.join(_abs(os.path.expanduser(pr.strip())), '_fonts')
+            if os.path.isdir(pf):
+                ds.append(pf)
     reg = rj(os.path.join(ROOT, 'registry.json'), {})
     for s in (reg.get('skills') or []) if isinstance(reg, dict) else []:
         p = s.get('path')
@@ -1052,7 +1070,13 @@ def _font_dirs():
         ds += ['/Library/Fonts', '/System/Library/Fonts', os.path.expanduser('~/Library/Fonts')]
     else:
         ds += ['/usr/share/fonts', '/usr/local/share/fonts', os.path.expanduser('~/.fonts'), os.path.expanduser('~/.local/share/fonts')]
-    return [_abs(d) for d in ds if d]
+    out = []
+    for d in ds:
+        if d:
+            ad = _abs(os.path.expanduser(d))
+            if ad not in out:
+                out.append(ad)
+    return out
 
 
 def _py_ver(pkg):
@@ -1065,16 +1089,42 @@ def _py_ver(pkg):
     return None
 
 
+def _extract_pw_exe(code, out):
+    if code != 0:
+        return ''
+    for line in out.splitlines():
+        if line.startswith('PW_EXE:'):
+            return line[7:].strip()
+    return ''
+
+
 def _chromium_ok(node_dir=None):
-    """核对 Chromium：没有 Node package.json 时查 Python 版 Playwright 自己要的那一版；否则查 ms-playwright 目录。"""
+    """核对 Chromium：优先查对应 Playwright 实际要求的可执行文件，未装包时再退回 ms-playwright 目录检查。"""
     is_node = bool(node_dir and os.path.isfile(os.path.join(node_dir, 'package.json')))
-    if not is_node and _has_py('playwright'):
-        code, out = _out([_py(), '-c',
-                          'from playwright.sync_api import sync_playwright; import os; '
-                          'p=sync_playwright().start(); e=p.chromium.executable_path; p.stop(); '
-                          'print(e if e and os.path.exists(e) else "")'], timeout=20)
-        exe = out.strip().splitlines()[-1].strip() if code == 0 and out.strip() else ''
-        return bool(exe and os.path.exists(exe)), exe or 'Python Playwright 缺对应版本 Chromium'
+    if is_node:
+        if os.path.isdir(os.path.join(node_dir, 'node_modules')):
+            if not _which('node'):
+                return False, '缺少 node，无法核对 Node Playwright Chromium'
+            code, out = _out(
+                ['node', '-e',
+                 "let pw; try { pw = require('playwright'); } catch { pw = require('playwright-core'); } "
+                 "console.log('PW_EXE:' + (pw.chromium.executablePath() || ''))"],
+                cwd=node_dir, timeout=20)
+            exe = _extract_pw_exe(code, out)
+            if exe and os.path.isfile(exe):
+                return True, exe
+            return False, ('Node Playwright 缺对应版本 Chromium：%s' % exe) if exe else 'Node Playwright 缺对应版本 Chromium'
+    elif _has_py('playwright'):
+        code, out = _out(
+            [_py(), '-c',
+             'from playwright.sync_api import sync_playwright; '
+             'p=sync_playwright().start(); e=p.chromium.executable_path or ""; p.stop(); '
+             'print("PW_EXE:" + e)'],
+            timeout=20)
+        exe = _extract_pw_exe(code, out)
+        if exe and os.path.isfile(exe):
+            return True, exe
+        return False, ('Python Playwright 缺对应版本 Chromium：%s' % exe) if exe else 'Python Playwright 缺对应版本 Chromium'
     ds = []
     if os.environ.get('PLAYWRIGHT_BROWSERS_PATH'):
         ds.append(os.environ['PLAYWRIGHT_BROWSERS_PATH'])
@@ -1159,7 +1209,7 @@ def _check_need(n):
         else:
             fix = [('Python Playwright 装 Chromium（npmmirror）', [_py(), '-m', 'playwright', 'install', 'chromium'],
                     ROOT, {'PLAYWRIGHT_DOWNLOAD_HOST': MIRROR_PW})]
-        r.update(ok=ok, detail=det or 'Playwright Chromium', fix=fix)
+        r.update(ok=ok, detail=det or 'Playwright Chromium', fix=fix, hint=None if ok else det)
     elif n.startswith('font:'):
         key = n[5:].lower()
         hit = None
@@ -1229,6 +1279,14 @@ def cmd_doctor(fix=False, only=None):
                 code, out = _out(cmd, cwd, env)
                 if code != 0:
                     print('      没装上：%s' % out.strip()[-300:])
+                    if (env or {}).get('PLAYWRIGHT_DOWNLOAD_HOST') == MIRROR_PW:
+                        print('[回退] npmmirror 下载 Chromium 失败，改用 Playwright 官方 CDN 重试一次 ……')
+                        sys.stdout.flush()
+                        retry_env = dict(env)
+                        retry_env['PLAYWRIGHT_DOWNLOAD_HOST'] = None
+                        code2, out2 = _out(cmd, cwd, retry_env)
+                        if code2 != 0:
+                            print('      官方源也没装上：%s' % out2.strip()[-300:])
             r = _check_need(n)
         if r['ok']:
             print('[好] %s  %s' % (n, r.get('detail') or ''))

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """新闻原文截图 + 关键句的位置（画荧光笔用）。
 
-  python snap.py <网址> --project <项目> --name <名字> [--find 关键句 关键句…] [--to 正文里的一句话] [--off 140] [--for l03] [--full] [--proxy URL]
+  python snap.py <网址> --project <项目> --name <名字> [--find 关键句 关键句…] [--to 正文里的一句话] [--off 140] [--for l03] [--full] [--proxy URL] [--tz Asia/Shanghai]
 
 做法：无头打开 → 失败页/白屏硬拦截 → 清弹窗/静态广告/侧栏热榜/分享条 → 把可见主标题（或 --to 句）滚到离顶 off 像素 → 等字体加载完 → 跨行内标签量框并校验可见性 → 裁切正文主列（默认开启，--full 关闭）→ 截图并按裁切偏移对齐坐标。
 先量后截，而且都在字体加载完以后做，不然荧光笔和字会对不齐。
@@ -815,6 +815,7 @@ def main():
     ap.add_argument('--crop', dest='crop', action='store_true', default=True, help='默认裁切正文主列，去掉右侧广告/热榜与顶部横幅')
     ap.add_argument('--full', '--no-crop', dest='crop', action='store_false', help='关闭正文裁切，保留 1600x1000 全视口')
     ap.add_argument('--proxy', default=None, help='可选代理地址（覆盖国内站默认直连 --no-proxy-server）')
+    ap.add_argument('--tz', default='Asia/Shanghai', help='浏览器时区（默认 Asia/Shanghai，避免中文新闻相对时间偏移）')
     a = ap.parse_args()
 
     from playwright.sync_api import sync_playwright
@@ -837,6 +838,7 @@ def main():
                 viewport={'width': 1600, 'height': 1000},
                 device_scale_factor=2,
                 locale='zh-CN',
+                timezone_id=a.tz or 'Asia/Shanghai',
                 user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
             )
             p = ctx.new_page()

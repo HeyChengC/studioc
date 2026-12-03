@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 0.8.9（2026-12-03）
+- `engine/studioc.py`：`new` 建目录自动将 `%` 转为全角 `％` 并清理 `#`/`?`/`&`，根治 ffmpeg `image2` 路径解析与 `file:///` 断链；`doctor` 改为校验 Python/Node Playwright 实际 `executablePath()`、`--fix` 在 `npmmirror` 返回 404 时自动回退官方 CDN，`_font_dirs()` 同步识别 `WALLSTREET_FONTS_DIR` 与 `<projects_root>/_fonts`
+- `07-compliance / check`：`frames.py` 对输出目录中的 `%` 做 `%%` 转义，避免存量含 `%` 目录静默漏帧
+- `04-assets / medianews`：`snap.py` 默认固定 `timezone_id="Asia/Shanghai"`、`locale="zh-CN"`（支持 `--tz` 覆盖），消除国内站点客户端相对时间偏移（如「13小时后」）
+- `05-edit / wallstreet`：`render.mjs` 导出规范化为标准 `yuv420p` + `-movflags +faststart` 与高效体积码率（60s 竖片从 ~250MB 降至合理体积、全平台秒播）；`SKILL.md` 补充自制视觉道具登记 `sources.json` 与财经 OCR 避雷规范
+- 文档同步：更新根目录 `README.md` 与 `studioc/TODO.md` 至 `0.8.9`（15 个内置/外接 skill 与最新状态）
+
 ## 0.8.8（2026-12-03）
 - `06-cover / coverai` 去模板化精修（`SKILL.md` + `references/direction.md`）：
   - 新增「绝不固化模板」最高创意原则：锁定「去 AI 味、反伪人、主色 ≤ 3 种、本人强锚定、大字主体且错落留安全边」等底层法则，但所有背景路线、服饰穿搭、实体道具、人物情绪和字体工艺均随每条文案自由发挥，移除硬编码相机型号与固定画风倾向

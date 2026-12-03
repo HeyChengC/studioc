@@ -29,7 +29,7 @@ import {
 const rawArgs = process.argv.slice(2);
 const VAL_FLAGS = new Set([
   '--dir', '--work-dir', '--page', '--out', '--out-film', '--h', '--stills',
-  '--range', '--workers', '--threads', '--worker', '--port', '--prev', '--audio', '--crf',
+  '--range', '--workers', '--threads', '--worker', '--port', '--prev', '--audio', '--crf', '--preset',
 ]);
 
 function arg(k) {
@@ -373,11 +373,15 @@ const fps = T.fps ?? 30, N = Math.ceil(T.duration * fps);
 if (worker) {
   const [a, z] = worker.split(':').map(Number);
   const {b, p, errs} = await openPage();
-  const crf = arg('--crf') ?? (H >= 1080 ? '14' : '18');
+  const crf = arg('--crf') ?? (H >= 1080 ? '19' : '21');
+  const preset = arg('--preset') ?? 'medium';
   const enc = spawn(FF, [
     '-nostdin', '-v', 'error', '-y', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-framerate', String(fps), '-i', 'pipe:0',
-    '-c:v', 'libx264', '-preset', 'medium', '-threads', String(arg('--threads') ?? 4),
-    '-crf', String(crf), '-pix_fmt', 'yuv420p', '-r', String(fps), path.join(out, `seg_${H}_${a}.mp4`),
+    '-vf', 'scale=in_range=full:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709,format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
+    '-c:v', 'libx264', '-preset', preset, '-threads', String(arg('--threads') ?? 4),
+    '-crf', String(crf), '-pix_fmt', 'yuv420p',
+    '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+    '-r', String(fps), '-movflags', '+faststart', path.join(out, `seg_${H}_${a}.mp4`),
   ], {stdio: ['pipe', 'ignore', 'inherit']});
   for (let f = a; f < z; f++) {
     await p.evaluate(t => window.seek(t), f / fps);
@@ -385,8 +389,9 @@ if (worker) {
     if (!enc.stdin.write(buf)) await once(enc.stdin, 'drain');
   }
   enc.stdin.end();
-  await once(enc, 'exit');
+  const [encCode] = await once(enc, 'exit');
   await b.close();
+  if (encCode !== 0) { console.error(`ffmpeg 编码分段失败（exit=${encCode}）`); process.exit(encCode || 1); }
   if (errs.length) { console.error([...new Set(errs)].slice(0, 5)); process.exit(2); }
   process.exit(0);
 }
@@ -408,6 +413,7 @@ const size = Math.ceil((F1 - F0) / K);
 const starts = [];
 const t0 = Date.now();
 const crfPass = arg('--crf') ? ['--crf', arg('--crf')] : [];
+const presetPass = arg('--preset') ? ['--preset', arg('--preset')] : [];
 const thrPass = arg('--threads') ? ['--threads', arg('--threads')] : [];
 
 await Promise.all(Array.from({length: K}, (_, i) => {
@@ -419,7 +425,7 @@ await Promise.all(Array.from({length: K}, (_, i) => {
       fileURLToPath(import.meta.url),
       '--dir', targetArg, '--work-dir', here, '--page', PAGE, '--out', out,
       '--worker', `${a}:${z}`, '--port', String(port), '--h', String(H),
-      ...crfPass, ...thrPass,
+      ...crfPass, ...presetPass, ...thrPass,
     ], {stdio: 'inherit'});
     c.on('exit', x => x === 0 ? res() : rej(new Error('worker ' + a)));
   });
@@ -429,7 +435,7 @@ starts.sort((a, b) => a - b);
 await fs.writeFile(path.join(out, `list_${H}.txt`), starts.map(s => `file 'seg_${H}_${s}.mp4'`).join('\n'));
 const vout = path.join(out, RG ? `visual_${H}_range.mp4` : `visual_${H}.mp4`);
 await new Promise((res, rej) => {
-  const c = spawn(FF, ['-nostdin', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', path.join(out, `list_${H}.txt`), '-c', 'copy', vout], {stdio: 'inherit'});
+  const c = spawn(FF, ['-nostdin', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', path.join(out, `list_${H}.txt`), '-c', 'copy', '-movflags', '+faststart', vout], {stdio: 'inherit'});
   c.on('exit', x => x === 0 ? res() : rej(new Error('ffmpeg concat 失败')));
 });
 server.close();

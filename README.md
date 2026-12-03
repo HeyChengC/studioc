@@ -6,10 +6,10 @@
 <p>做视频到待发布，拆成 8 个模块。Studio C 是总包：只有它和用户说话，各模块的 skill 只管干活，随时可换。</p>
 
 <p>
-  <a href="studioc/CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.8.0-C2410C?style=flat-square" alt="Version 0.8.0"></a>
+  <a href="studioc/CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.8.9-C2410C?style=flat-square" alt="Version 0.8.9"></a>
   <a href="SPEC.md"><img src="https://img.shields.io/badge/spec-studio%2F1-16181D?style=flat-square" alt="Spec studio/1"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B%20(stdlib)-26427A?style=flat-square" alt="Python 3.10+">
-  <img src="https://img.shields.io/badge/modules-8%20%C2%B7%2010%20Built--in%20Skills-15803D?style=flat-square" alt="8 Modules, 10 Skills">
+  <img src="https://img.shields.io/badge/modules-8%20%C2%B7%2015%20Built--in%20Skills-15803D?style=flat-square" alt="8 Modules, 15 Skills">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6B7280?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -58,7 +58,7 @@ Studio C 的做法很简单：把整条流程切成 **8 个模块**，配一个�
 
 ## 8 个模块和内置 Skill
 
-`v0.8.2` 已内置 **15 个原生与外接 skill**（覆盖 02–08 全链路，含 `wallstreet`/`lawbrief` 两套 05 风格与 `cover`/`coverai` 两套 06 封面主 Skill，01 选题留给按行业接入）：
+`v0.8.9` 已内置 **15 个原生与外接 skill**（覆盖 `02–08` 全链路，含 `wallstreet`/`lawbrief` 两套 `05` 风格与 `cover`/`coverai` 两套 `06` 封面主 skill，`01` 选题留给按行业接入）：
 
 | 模块 | 干什么 | 产出（见 [`SPEC.md`](SPEC.md)） | 内置 Skill | 角色 | 做什么 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
@@ -66,7 +66,7 @@ Studio C 的做法很简单：把整条流程切成 **8 个模块**，配一个�
 | **`02-script`** | 写稿 / 转稿 | `script.json`、`facts.md` | [`script`](studioc/modules/02-script/script/SKILL.md) | 主 | 按账号风格档案写口播稿、整理原稿、`transcribe.py` 口播转稿、`lint.py` 查读法和长句、按意见只改受影响的句子 |
 | **`03-voice`** | 配音 / 口播精修 | `voice.wav`、**`words.json` ★**、`[host.mp4]` | [`voicehost`](studioc/modules/03-voice/voicehost/SKILL.md)<br>[`voiceapi`](studioc/modules/03-voice/voiceapi/SKILL.md)<br>[`voicetemp`](studioc/modules/03-voice/voicetemp/SKILL.md) | 主<br>主<br>主 | **真人口播精修**：缩停顿、复用 ASR，口头语只给建议<br>**正式配音**：豆包 TTS（先报字数问过再调，带逐字时间）<br>**临时配音**：`edge-tts` 排时间线用（终审和发布硬拦） |
 | **`04-assets`** | 找素材 | 素材文件、**`sources.json` ★** | [`media`](studioc/modules/04-assets/media/SKILL.md)<br>[`mediaclip`](studioc/modules/04-assets/addons/mediaclip/SKILL.md)<br>[`medianews`](studioc/modules/04-assets/addons/medianews/SKILL.md)<br>[`mediabgm`](studioc/modules/04-assets/addons/mediabgm/SKILL.md) | 主<br>外接<br>外接<br>外接 | **国内找素材**：人民网、B站、巨潮公告直连搜索和授权判断<br>**实拍视频**：只下要用的几秒、联系表、切点、原帧率抽帧<br>**新闻截图**：去悬浮条、等字体、量关键句的框<br>**配乐**：Mixkit / incompetech 选曲，记授权和 CC BY 署名，截长度 |
-| **`05-edit`** | **剪辑出片** | `shots.md`、`film.mp4`、`review.json` | *核心风格*<br>（可接 [`wallstreet-explainer`](https://github.com/HeyChengC/wallstreet-explainer)） | 主 + 外接 | 固定三步：写分镜表 → 风格 skill 出片 → 统一审片（`-14 LUFS` / 安全区 / 无黑屏，不过退回改，最多三轮） |
+| **`05-edit`** | **剪辑出片** | `shots.md`、`film.mp4`、`review.json` | [`wallstreet`](studioc/modules/05-edit/wallstreet/SKILL.md)<br>[`lawbrief`](studioc/modules/05-edit/lawbrief/SKILL.md)<br>[`sound`](studioc/modules/05-edit/addons/sound/SKILL.md) | 主 · 风格<br>主 · 风格<br>外接 | **财经/科技解读**：16:9 横屏 + 9:16 竖屏，真人口播与无人动效双模式<br>**法律简报风**：9:16 粗宋网格与语义大片<br>**实录拟音**：Freesound CC0/BY 实录拟音（固定三步：写分镜表 → 风格 skill 出片 → 统一审片，`-14 LUFS` / 安全区 / 无黑屏，不过退回改，最多三轮） |
 | **`06-cover`** | 封面·标题·标签 | `cover_*.png`、`meta.json`、`copy.md` | [`cover`](studioc/modules/06-cover/cover/SKILL.md)<br>[`coverai`](studioc/modules/06-cover/coverai/SKILL.md) | 主<br>主 | **代码抽帧版（0 元）**：视频抽帧再处理 + Playwright 4 套母版/6 画幅叠字 + 五平台标题标签强校验<br>**AI 生图动作版**：锁脸 + 动作道具互动生图（三层本机隔离 API，零密钥入库）+ 160px 缩略图联系表 + 五平台标题标签打包 |
 | **`07-compliance`** | 合规审核 | `issues.json`、`report.md` | [`check`](studioc/modules/07-compliance/check/SKILL.md) | 主 | 稿子写完和发布前各查一次；37 条法规/平台规则（核实至 `2026-12-01`）；抽帧拼联系表 + OCR；拦截临时音色和禁商配乐 |
 | **`08-publish`** | 待发布 | `<平台>.json` | [`publish`](studioc/modules/08-publish/publish/SKILL.md) | 主 | 抖音 / B站 / 视频号自动填并回读核对；小红书手动交接；X 文字当先交接；自动把 `x_credit` 署名加到简介末尾；**不点发布** |
@@ -243,16 +243,18 @@ python ~/.claude/skills/studioc/engine/studioc.py doctor --only publish voicehos
 - **换掉**：`SKILL.md`、`CHANGELOG.md`、`engine/`、`references/`、`assets/`
 - **不动**：`config.json`、`registry.json`、`env.json`、`modules/`、`adapters/`、`recipes/`，以及你的所有项目和 `_profiles/`
 
-### 当前状态（`v0.8.0`）
+### 当前状态（v0.8.9）
 
 - [x] `02-script`：`script`（风格档案、写稿、整理原稿、口播转稿、lint）
 - [x] `03-voice`：`voicehost`、`voiceapi`（豆包实测通过）、`voicetemp`（终审与发布硬拦）
-- [x] `04-assets`：`media` + `mediaclip` + `medianews` + `mediabgm`（国内直连、出处授权、CC BY 自动署名）
+- [x] `04-assets`：`media`、`mediaclip`、`medianews`、`mediabgm`（国内直连、出处授权、CC BY 自动署名）
+- [x] `05-edit`：`wallstreet` 双画幅双模式、`lawbrief`、`sound` 真录音效（已完成 9:16 财经无人口播全链路 `01→07` 串测）
+- [x] `06-cover`：`cover`（0 元本地代码版）+ `coverai`（AI 动作感生图版），含五平台标题与短标题校验
 - [x] `07-compliance`：`check`（37 条规则核实至 `2026-12-01`）
-- [x] `08-publish`：`publish`（抖音/B站/视频号自动填、小红书手动交接、X 文字当先）
-- [ ] 把 `wallstreet-explainer` 完整接进 `05-edit`，用真口播从 `00` 跑到 `08`
+- [x] `08-publish`：`publish`（五平台待发布交接：抖音/B站/视频号自动填、小红书手动交接、X 文字当先）
+- [ ] 用真人口播从 `00` 跑到 `08` 完整串测含发布页填表
 - [ ] 重新设计 `assets/progress.html` 进度页
-- [ ] 接入 `01-topic` 和 `06-cover` 默认主 skill
+- [ ] 补齐 `01-topic` 默认选题主 skill
 
 完整记录见 [**studioc/CHANGELOG.md**](studioc/CHANGELOG.md) 和 [**studioc/TODO.md**](studioc/TODO.md)。
 

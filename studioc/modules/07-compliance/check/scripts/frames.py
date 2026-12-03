@@ -9,8 +9,8 @@
 import argparse, glob, json, os, re, shutil, subprocess, sys
 
 
-def run(cmd):
-    return subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
+def run(cmd, cwd=None):
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding='utf-8', errors='replace')
 
 
 def ocr_engine():
@@ -33,19 +33,23 @@ def main():
     video = os.path.abspath(a.video or os.path.join(a.proj, '05-edit', 'film.mp4'))
     if not os.path.exists(video):
         sys.exit('找不到成片：%s' % video)
-    out = os.path.join(a.proj, '07-compliance', 'work', 'frames')
+    out = os.path.abspath(os.path.join(a.proj, '07-compliance', 'work', 'frames'))
     if os.path.isdir(out):
         shutil.rmtree(out)
     os.makedirs(out)
     dur = float(run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', video]).stdout.strip() or 0)
     scale = 'scale=%d:-2' % a.width
-    run(['ffmpeg', '-v', 'error', '-i', video, '-vf', 'fps=%g,%s' % (a.fps, scale), '-q:v', '3', os.path.join(out, 'f_%05d.jpg')])
+    # 在 cwd=out 下输出相对模板 f_%05d.jpg / s_%05d.jpg，避免目录名含字面 '%'（如 "1%"）被 ffmpeg image2 误解析为 printf 占位符导致丢帧
+    r_int = run(['ffmpeg', '-v', 'error', '-i', video, '-vf', 'fps=%g,%s' % (a.fps, scale), '-q:v', '3', 'f_%05d.jpg'], cwd=out)
+    if r_int.returncode != 0 and r_int.stderr.strip():
+        print('间隔抽帧警告：%s' % r_int.stderr.strip(), file=sys.stderr)
+    out_glob = glob.escape(out)
     frames = [{'file': os.path.basename(f), 't': round(i / a.fps, 2), 'kind': '间隔'}
-              for i, f in enumerate(sorted(glob.glob(os.path.join(out, 'f_*.jpg'))))]
+              for i, f in enumerate(sorted(glob.glob(os.path.join(out_glob, 'f_*.jpg'))))]
     r = run(['ffmpeg', '-v', 'info', '-i', video, '-vf', "select='gt(scene,0.3)',showinfo,%s" % scale,
-             '-vsync', 'vfr', '-q:v', '3', os.path.join(out, 's_%05d.jpg')])
+             '-vsync', 'vfr', '-q:v', '3', 's_%05d.jpg'], cwd=out)
     times = [float(x) for x in re.findall(r'pts_time:([\d.]+)', r.stderr)]
-    for f, t in zip(sorted(glob.glob(os.path.join(out, 's_*.jpg'))), times):
+    for f, t in zip(sorted(glob.glob(os.path.join(out_glob, 's_*.jpg'))), times):
         frames.append({'file': os.path.basename(f), 't': round(t, 2), 'kind': '切换'})
     frames.sort(key=lambda x: x['t'])
     cols, rows = (int(x) for x in a.grid.lower().split('x'))
