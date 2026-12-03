@@ -3,5 +3,8 @@
   "base_url": "",
   "api_key": "",
   "model": "",
+  "quality": "",
+  "headers": {},
+  "no_proxy": false,
   "price_hint": ""
 }

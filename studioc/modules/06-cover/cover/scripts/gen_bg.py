@@ -98,13 +98,32 @@ def _read_json_cfg(path, label):
         sys.exit('配置文件无法解析（%s）：请检查 JSON 格式与 UTF-8 编码。' % label)
     if not isinstance(raw, dict):
         sys.exit('配置文件根节点必须是 JSON 对象（%s）。' % label)
+    alias = {
+        'base_url': ('base_url', 'img_api_base'),
+        'api_key': ('api_key', 'img_api_key'),
+        'model': ('model', 'img_model'),
+        'provider': ('provider',),
+        'price_hint': ('price_hint',),
+        'quality': ('quality', 'img_quality'),
+    }
     out = {}
-    for k in ('provider', 'base_url', 'api_key', 'model', 'price_hint'):
-        v = raw.get(k)
-        if isinstance(v, (str, int, float)):
-            s = str(v).strip()
-            if s:
-                out[k] = s
+    for k, keys in alias.items():
+        for src_k in keys:
+            v = raw.get(src_k)
+            if isinstance(v, (str, int, float)):
+                s = str(v).strip()
+                if s:
+                    out[k] = s
+                    break
+    hdrs = raw.get('headers') if isinstance(raw.get('headers'), dict) else raw.get('img_headers')
+    if isinstance(hdrs, dict):
+        clean_h = {str(hk).strip(): str(hv).strip() for hk, hv in hdrs.items() if str(hk).strip() and str(hv).strip()}
+        if clean_h:
+            out['headers'] = clean_h
+    for bk in ('no_proxy', 'img_no_proxy'):
+        if bk in raw and isinstance(raw[bk], bool):
+            out['no_proxy'] = raw[bk]
+            break
     return out
 
 
@@ -151,11 +170,23 @@ def resolve_config(cli_provider):
         }
 
     defaults = PROVIDER_DEFAULTS[provider]
+    env_hdrs = {}
+    for h_env in ('COVER_IMAGE_HEADERS', 'IMG_HEADERS'):
+        raw_h = _env_str(h_env)
+        if raw_h:
+            try:
+                parsed_h = json.loads(raw_h)
+                if isinstance(parsed_h, dict):
+                    env_hdrs.update({str(k): str(v) for k, v in parsed_h.items()})
+            except ValueError:
+                pass
     env_layer = {
-        'api_key': _env_str('COVER_IMAGE_API_KEY') or _env_str(defaults['env_key']),
-        'base_url': _env_str('COVER_IMAGE_BASE_URL'),
-        'model': _env_str('COVER_IMAGE_MODEL'),
+        'api_key': _env_str('COVER_IMAGE_API_KEY') or _env_str('IMG_API_KEY') or _env_str(defaults['env_key']),
+        'base_url': _env_str('COVER_IMAGE_BASE_URL') or _env_str('IMG_API_BASE'),
+        'model': _env_str('COVER_IMAGE_MODEL') or _env_str('IMG_MODEL'),
         'price_hint': _env_str('COVER_IMAGE_PRICE_HINT'),
+        'quality': _env_str('COVER_IMAGE_QUALITY'),
+        'headers': env_hdrs,
     }
     layers = [('环境变量', env_layer)]
     if not user_cfg.get('provider') or user_cfg['provider'].lower() == provider:
@@ -167,7 +198,7 @@ def resolve_config(cli_provider):
     used_sources = []
     if prov_src in ('环境变量', '本机 image_api.json', '同目录 local.json'):
         used_sources.append(prov_src)
-    for field in ('api_key', 'base_url', 'model', 'price_hint'):
+    for field in ('api_key', 'base_url', 'model', 'price_hint', 'quality'):
         val = ''
         for label, layer in layers:
             if layer.get(field):
@@ -177,6 +208,16 @@ def resolve_config(cli_provider):
                 break
         picked[field] = val
 
+    merged_headers = {}
+    no_proxy = None
+    for label, layer in reversed(layers):
+        if isinstance(layer.get('headers'), dict) and layer['headers']:
+            merged_headers.update(layer['headers'])
+            if label not in used_sources:
+                used_sources.append(label)
+        if isinstance(layer.get('no_proxy'), bool):
+            no_proxy = layer['no_proxy']
+
     is_custom_base = bool(picked['base_url'])
     return {
         'provider': provider,
@@ -185,6 +226,9 @@ def resolve_config(cli_provider):
         'is_custom_base': is_custom_base,
         'model': picked['model'] or defaults['model'],
         'price_hint': picked['price_hint'] or defaults['price_hint'],
+        'quality': picked['quality'],
+        'headers': merged_headers,
+        'no_proxy': no_proxy,
         'sources': used_sources or ['默认'],
     }
 
@@ -340,13 +384,13 @@ def _endpoint(base_url, suffix):
     return clean + suffix
 
 
-def _build_multipart(fields, files):
+def _build_multipart(fields, files, array_field=False):
     boundary = '----StudioCFormBoundary' + uuid.uuid4().hex
     parts = []
     for k, v in fields:
         parts.append(('--%s\r\nContent-Disposition: form-data; name="%s"\r\n\r\n' % (boundary, k)).encode('utf-8'))
         parts.append(str(v).encode('utf-8') + b'\r\n')
-    field_name = 'image' if len(files) == 1 else 'image[]'
+    field_name = 'image[]' if (array_field or len(files) > 1) else 'image'
     for fname, mime, raw in files:
         safe_name = os.path.basename(fname).replace('"', '_')
         hdr = (
@@ -358,14 +402,18 @@ def _build_multipart(fields, files):
     return 'multipart/form-data; boundary=' + boundary, b''.join(parts)
 
 
-def call_image_api(cfg, prompt, api_size, ref_paths):
+def call_image_api(cfg, prompt, api_size, ref_paths, quality=None):
     prov = cfg['provider']
-    direct_cn = PROVIDER_DEFAULTS[prov]['direct_cn'] and not cfg['is_custom_base']
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({})) if direct_cn else urllib.request.build_opener()
+    no_proxy = cfg.get('no_proxy')
+    if no_proxy is None:
+        no_proxy = PROVIDER_DEFAULTS[prov]['direct_cn'] and not cfg['is_custom_base']
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({})) if no_proxy else urllib.request.build_opener()
     headers = {
         'Authorization': 'Bearer ' + cfg['api_key'],
         'User-Agent': 'studioc-cover/1.0',
     }
+    headers.update(cfg.get('headers') or {})
+    qval = quality or cfg.get('quality') or ''
 
     if ref_paths and prov == 'volcengine':
         url = _endpoint(cfg['base_url'], '/images/generations')
@@ -386,27 +434,39 @@ def call_image_api(cfg, prompt, api_size, ref_paths):
                 raw = fh.read()
             files.append((rp, _detect_mime(rp, raw), raw))
         fields = [('model', cfg['model']), ('prompt', prompt), ('size', api_size), ('n', '1')]
-        ctype, body = _build_multipart(fields, files)
+        if qval:
+            fields.append(('quality', qval))
+        use_arr = cfg['model'].startswith('gpt-image')
+        ctype, body = _build_multipart(fields, files, array_field=use_arr)
         headers['Content-Type'] = ctype
     else:
         url = _endpoint(cfg['base_url'], '/images/generations')
         payload = {'model': cfg['model'], 'prompt': prompt, 'size': api_size, 'n': 1}
+        if qval:
+            payload['quality'] = qval
         if not (prov == 'openai' and cfg['model'].startswith('gpt-image')):
             payload['response_format'] = 'b64_json'
         body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
         headers['Content-Type'] = 'application/json'
 
-    req = urllib.request.Request(url, data=body, headers=headers, method='POST')
-    try:
-        with opener.open(req, timeout=180) as resp:
-            raw_resp = resp.read()
-    except urllib.error.HTTPError as e:
-        err_body = sanitize_text(e.read().decode('utf-8', 'replace')[:400], cfg)
-        sys.exit('生图接口返回 HTTP %d：%s' % (e.code, err_body))
-    except urllib.error.URLError as e:
-        sys.exit('生图接口请求失败：%s' % sanitize_text(e.reason, cfg))
-    except OSError as e:
-        sys.exit('生图接口网络异常：%s' % sanitize_text(e, cfg))
+    raw_resp = None
+    last_err = ''
+    for attempt in range(3):
+        req = urllib.request.Request(url, data=body, headers=headers, method='POST')
+        try:
+            with opener.open(req, timeout=300) as resp:
+                raw_resp = resp.read()
+            break
+        except urllib.error.HTTPError as e:
+            err_body = sanitize_text(e.read().decode('utf-8', 'replace')[:400], cfg)
+            last_err = '生图接口返回 HTTP %d：%s' % (e.code, err_body)
+            if e.code in (400, 401, 403, 404, 422) or attempt == 2:
+                sys.exit(last_err)
+        except (urllib.error.URLError, OSError) as e:
+            last_err = '生图接口网络异常：%s' % sanitize_text(getattr(e, 'reason', e), cfg)
+            if attempt == 2:
+                sys.exit(last_err)
+        time.sleep(3 * (attempt + 1))
 
     try:
         data = json.loads(raw_resp.decode('utf-8-sig'))
@@ -445,18 +505,21 @@ def call_image_api(cfg, prompt, api_size, ref_paths):
     return img_bytes
 
 
-def save_image_atomic(img_bytes, out_path):
+def save_image_atomic(img_bytes, out_path, fit_size=None):
     out_abs = os.path.abspath(out_path)
     parent = os.path.dirname(out_abs)
     if parent:
         os.makedirs(parent, exist_ok=True)
     data = img_bytes
-    if out_abs.lower().endswith('.png') and data[:8] != b'\x89PNG\r\n\x1a\n':
+    if fit_size or (out_abs.lower().endswith('.png') and data[:8] != b'\x89PNG\r\n\x1a\n'):
         try:
-            from PIL import Image
+            from PIL import Image, ImageOps
             buf = io.BytesIO()
             with Image.open(io.BytesIO(data)) as im:
-                im.save(buf, format='PNG')
+                if fit_size and im.size != fit_size:
+                    im = ImageOps.fit(im.convert('RGB'), fit_size, method=Image.Resampling.LANCZOS, centering=(0.5, 0.35))
+                fmt = 'JPEG' if out_abs.lower().endswith(('.jpg', '.jpeg')) else 'PNG'
+                im.save(buf, format=fmt, **({'quality': 93, 'optimize': True} if fmt == 'JPEG' else {'optimize': True}))
             data = buf.getvalue()
         except Exception:
             pass
@@ -578,6 +641,8 @@ def main():
     ap.add_argument('--aspect', default=None, help='画幅比例，默认 3:4（支持 3:4/9:16/4:3/16:9/1:1/4:5 等）')
     ap.add_argument('--size', default=None, help='像素尺寸，如 1080x1440（不填按 --aspect 自动映射）')
     ap.add_argument('--provider', choices=VALID_PROVIDERS, default=None, help='供应商：volcengine / bailian / openai / fake')
+    ap.add_argument('--quality', default=None, help='画质档位（如 high / medium / low，可选）')
+    ap.add_argument('--fit', action='store_true', help='生成后按目标 --aspect/--size 居中偏上智能裁成精确像素尺寸')
     ap.add_argument('--project', default=None, help='Studio C 项目目录；传入后成功落盘自动原子登记 04-assets/sources.json')
     ap.add_argument('--for', dest='for_', default='cover', help='登记到 sources.json 的 for 字段，默认 cover')
     ap.add_argument('--yes', action='store_true', help='确认费用并实际调用远程生图接口')
@@ -613,8 +678,8 @@ def main():
         print_preview(cfg, aspect, size_str, api_size, ref_paths)
         sys.exit(2)
 
-    img_bytes = call_image_api(cfg, prompt, api_size, ref_paths)
-    out_abs, nbytes = save_image_atomic(img_bytes, a.out)
+    img_bytes = call_image_api(cfg, prompt, api_size, ref_paths, quality=a.quality)
+    out_abs, nbytes = save_image_atomic(img_bytes, a.out, fit_size=(w, h) if a.fit else None)
     reg_note = ''
     if a.project:
         register_source(a.project, out_abs, a.for_, cfg)

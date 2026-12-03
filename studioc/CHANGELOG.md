@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 0.8.2（2026-12-03）
+- 06 封面·标题·标签新增独立并列主 skill **`coverai`**（`modules/06-cover/coverai`，v1.0.0），与 0 元代码抽帧版 `cover` 并列（同 `03-voice` 的 `voiceapi`/`voicehost` 分层）：
+  - 完整保留并升级 `create-action-covers` 锁脸 + 动作句与道具互动 + 少字层级/无字封面 + 6 画幅独立重构 + 缩略图与放大返修方法论
+  - `scripts/gen_cover.py`（及 `cover/scripts/gen_bg.py` 同步升级）：支持三层本机隔离配置（环境变量 → 仓库外 `%LOCALAPPDATA%\studioc\image_api.json` → `.gitignore` 拉黑的 `local.json`，兼容 `headers`/`no_proxy`/`quality`/`image[]` 与 `--fit` 精确比例裁切、`--model` 覆盖及 160px 缩略图联系表 `sheet`），仓库仅留全空 `local.example.json` 零密钥入库
+  - 自带同源 `scripts/meta.py` 完成抖音 / 小红书 / B站 / 视频号短标题 / X 五平台标题、简介与标签打包强校验
+
 ## 0.8.1（2026-12-03）
 - 06 封面·标题·标签接入原生主 skill **`cover`**（`modules/06-cover/cover`，v1.0.0）：
   - 融合 `create-action-covers` 动作感构图与少字层级方法论，补齐可执行双轨工具链：

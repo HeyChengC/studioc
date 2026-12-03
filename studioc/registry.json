@@ -204,7 +204,21 @@
    ],
    "version": "1.0.0",
    "checked": "2026-12-03",
-   "note": "封面·标题·标签：双轨合一（0 元视频抽帧再处理 + Playwright 4 套母版/6 画幅代码叠字与缩略图联系表；支持动作感人物锁脸生图本地 API 包装，先报价再调且零密钥入库）；配套五平台标题/视频号短标题/X 正文/标签强校验"
+   "note": "封面·标题·标签（0 元本地代码版）：视频抽帧再处理 + Playwright 4 套母版/6 画幅代码叠字与 160px 缩略图联系表；配套五平台标题/视频号短标题/X 正文/标签强校验"
+  },
+  {
+   "name": "coverai",
+   "module": "06-cover",
+   "role": "main",
+   "kind": null,
+   "path": "modules/06-cover/coverai",
+   "adapter": null,
+   "needs": [
+    "py:PIL=Pillow"
+   ],
+   "version": "1.0.0",
+   "checked": "2026-12-03",
+   "note": "动作感生图封面·标题·标签（AI 生图 API 版）：基于 create-action-covers 锁脸 + 动作句与道具互动 + 少字层级方法论，三层本机隔离配置（环境变量 / 仓库外 image_api.json / 忽略的 local.json，零密钥入库），先报价再调并自动登记 sources.json，配套 160px 缩略图联系表与五平台标题标签强校验"
   },
   {
    "name": "check",
