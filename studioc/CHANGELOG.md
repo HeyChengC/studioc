@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 0.8.10（2026-12-03）
+- `05-edit / adapters`：新增 5 套公开风格转换层（`adapters/` 下 `.md` 说明 + `.py` 机械转换脚本）：`wallstreet-explainer`、`vibe-knowledge-film`、`mixcut`、`bighead-collage`、`comic-scroll-explainer`，不改动原风格仓库即可按 `studio/1` 契约接入 Studio C
+- 更新 `modules/05-edit/README.md`「可以接的公开风格」清单，补全全部 5 个公开风格仓库链接与简介
+
 ## 0.8.9（2026-12-03）
 - `engine/studioc.py`：`new` 建目录自动将 `%` 转为全角 `％` 并清理 `#`/`?`/`&`，根治 ffmpeg `image2` 路径解析与 `file:///` 断链；`doctor` 改为校验 Python/Node Playwright 实际 `executablePath()`、`--fix` 在 `npmmirror` 返回 404 时自动回退官方 CDN，`_font_dirs()` 同步识别 `WALLSTREET_FONTS_DIR` 与 `<projects_root>/_fonts`
 - `07-compliance / check`：`frames.py` 对输出目录中的 `%` 做 `%%` 转义，避免存量含 `%` 目录静默漏帧

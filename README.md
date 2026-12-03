@@ -6,7 +6,7 @@
 <p>做视频到待发布，拆成 8 个模块。Studio C 是总包：只有它和用户说话，各模块的 skill 只管干活，随时可换。</p>
 
 <p>
-  <a href="studioc/CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.8.9-C2410C?style=flat-square" alt="Version 0.8.9"></a>
+  <a href="studioc/CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.8.10-C2410C?style=flat-square" alt="Version 0.8.10"></a>
   <a href="SPEC.md"><img src="https://img.shields.io/badge/spec-studio%2F1-16181D?style=flat-square" alt="Spec studio/1"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B%20(stdlib)-26427A?style=flat-square" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/modules-8%20%C2%B7%2015%20Built--in%20Skills-15803D?style=flat-square" alt="8 Modules, 15 Skills">
@@ -58,7 +58,7 @@ Studio C 的做法很简单：把整条流程切成 **8 个模块**，配一个�
 
 ## 8 个模块和内置 Skill
 
-`v0.8.9` 已内置 **15 个原生与外接 skill**（覆盖 `02–08` 全链路，含 `wallstreet`/`lawbrief` 两套 `05` 风格与 `cover`/`coverai` 两套 `06` 封面主 skill，`01` 选题留给按行业接入）：
+`v0.8.10` 已内置 **15 个原生与外接 skill**（覆盖 `02–08` 全链路，含 `wallstreet`/`lawbrief` 两套 `05` 风格与 `cover`/`coverai` 两套 `06` 封面主 skill，`01` 选题留给按行业接入）：
 
 | 模块 | 干什么 | 产出（见 [`SPEC.md`](SPEC.md)） | 内置 Skill | 角色 | 做什么 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
@@ -243,7 +243,7 @@ python ~/.claude/skills/studioc/engine/studioc.py doctor --only publish voicehos
 - **换掉**：`SKILL.md`、`CHANGELOG.md`、`engine/`、`references/`、`assets/`
 - **不动**：`config.json`、`registry.json`、`env.json`、`modules/`、`adapters/`、`recipes/`，以及你的所有项目和 `_profiles/`
 
-### 当前状态（v0.8.9）
+### 当前状态（v0.8.10）
 
 - [x] `02-script`：`script`（风格档案、写稿、整理原稿、口播转稿、lint）
 - [x] `03-voice`：`voicehost`、`voiceapi`（豆包实测通过）、`voicetemp`（终审与发布硬拦）

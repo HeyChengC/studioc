@@ -25,6 +25,10 @@ Studio C 最核心的模块。原则是：**随风格变的装进风格 skill，
 
 ## 可以接的公开风格
 
-- [`HeyChengC/wallstreet-explainer`](https://github.com/HeyChengC/wallstreet-explainer) — 华尔街式财经 / 科技解读短片（横竖屏、真人口播与无人出镜四种模式）
+- [`HeyChengC/wallstreet-explainer`](https://github.com/HeyChengC/wallstreet-explainer) — 华尔街式财经 / 科技解读短片风格（支持 16:9 横屏 & 9:16 竖屏、真人口播与无人出镜双模式，内置 33 个横屏场景模板与 20 个竖屏 vpro 精装组件）
+- [`HeyChengC/vibe-knowledge-film`](https://github.com/HeyChengC/vibe-knowledge-film) — 抖音「Vibe 知识大赏」式字幕科普短片风格（仅 16:9 横屏，内置「C 夜曲」与「B 寓言」双外观，Canvas + Playwright 逐帧代码直出与事件音效合成）
+- [`HeyChengC/mixcut`](https://github.com/HeyChengC/mixcut) — 电影 / 影视混剪风格（默认 4:3，先有立论句与台词链、结构挂在音乐形状上，支持原片台词与旁白配音双模式）
+- [`HeyChengC/bighead-collage`](https://github.com/HeyChengC/bighead-collage) — 9:16 竖屏大头剪贴人物短片风格（15–60 秒人物故事与反常事件，大头照片剪纸小舞台、曲线运镜、贴条大字、固定安全区字幕与自动音效混音）
+- [`HeyChengC/comic-scroll-explainer`](https://github.com/HeyChengC/comic-scroll-explainer) — 9:16 竖屏长漫画人文解说风格（固定角色演动作、停-甩-停竖向长页 SVG 引擎、深色单行字幕条，纯配音驱动）
 
 跟总包说「用 Studio C 装 `<仓库链接或本地目录>`」就能自动接进来。
