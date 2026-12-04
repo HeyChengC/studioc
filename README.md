@@ -6,7 +6,7 @@
 <p>做视频到待发布，拆成 8 个模块。Studio C 是总包：只有它和用户说话，各模块的 skill 只管干活，随时可换。</p>
 
 <p>
-  <a href="studioc/CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.3-C2410C?style=flat-square" alt="Version 0.9.3"></a>
+  <a href="studioc/CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.4-C2410C?style=flat-square" alt="Version 0.9.4"></a>
   <a href="SPEC.md"><img src="https://img.shields.io/badge/spec-studio%2F1-16181D?style=flat-square" alt="Spec studio/1"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B%20(stdlib)-26427A?style=flat-square" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/modules-8%20%C2%B7%2015%20Built--in%20Skills-15803D?style=flat-square" alt="8 Modules, 15 Skills">
