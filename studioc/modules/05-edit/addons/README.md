@@ -6,7 +6,7 @@
 
 | Skill | 角色 | 做什么 | 入口 | 转换 |
 | :--- | :---: | :--- | :--- | :--- |
-| **`sound`** | 外接 | 真录音效（`github:vibe-motion/sound`）：从 Freesound 按下载量、评分、录音描述与 CC0/BY 许可检索下载实录拟音，自动转 48k WAV 并登记 `sources.json` | [`sound/SKILL.md`](sound/SKILL.md) | [`adapters/sound.md`](../../../adapters/sound.md) |
+| **`sound`** | 外接 | 真录音效：从 Freesound 按下载量、评分人数和录音描述挑 CC0 音效，自动转 48k WAV 并登记 `sources.json`（思路参考 vibe-motion/sound） | [`sound/SKILL.md`](sound/SKILL.md) | [`adapters/sound.md`](../../../adapters/sound.md) |
 
 ## 其他典型外接能力
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Studio C adapter helper for github:vibe-motion/sound.
+"""Studio C 的 sound 转换。
 
 Converts a Freesound clip downloaded by modules/05-edit/addons/sound/scripts/sfx.py
 into a clean 48 kHz / 16-bit stereo PCM WAV (leading silence trimmed, optional max-dur
@@ -19,27 +19,60 @@ try:
 except Exception:
     pass
 
-CACHE_INDEX = Path.home() / ".cache" / "sfx-sources" / "index.json"
+
+def _find_credit_row(credits_path: Path, key: str, sid: str, src_name: str) -> dict:
+    if not credits_path.exists():
+        return {}
+    try:
+        data = json.loads(credits_path.read_text("utf-8"))
+    except Exception:
+        return {}
+    candidates = [c for c in (key, sid, f"fs:{sid}" if sid else "") if c]
+    if isinstance(data, dict):
+        for c in candidates + [src_name]:
+            if c in data and isinstance(data[c], dict):
+                return data[c]
+        items = data.get("items")
+        if isinstance(items, list):
+            data = items
+        else:
+            return {}
+    if isinstance(data, list):
+        matched = {}
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            item_id = str(item.get("id") or "").strip()
+            item_file = Path(str(item.get("file") or "")).name if item.get("file") else ""
+            if (item_id and item_id in candidates) or (item_file and item_file == src_name):
+                matched = item
+        return matched
+    return {}
+
+
+def _normalize_license(lic_raw: str) -> str:
+    raw = (lic_raw or "unknown").strip()
+    upper = raw.upper()
+    if "NC" in upper:
+        return raw
+    if "CC0" in upper or "CREATIVE COMMONS 0" in upper or "ZERO" in upper:
+        return "CC0"
+    if upper == "BY" or upper.startswith("CC BY") or upper.startswith("CC-BY") or "ATTRIBUTION" in upper:
+        return "CC BY" if upper in ("BY", "CC-BY", "CC BY") else raw
+    return raw
 
 
 def load_meta(key: str, src_path: Path):
-    idx = {}
-    if CACHE_INDEX.exists():
-        try:
-            idx = json.loads(CACHE_INDEX.read_text("utf-8"))
-        except Exception:
-            idx = {}
     if not key:
         m = re.search(r"fs[_:-]?(\d+)", src_path.stem)
         if m:
             key = f"fs:{m.group(1)}"
-    row = idx.get(key, {}) if key else {}
-    sid = key.split(":", 1)[1] if key and ":" in key else ""
-    lic_raw = str(row.get("license") or "unknown").strip()
-    lic = "CC0" if lic_raw.upper() == "CC0" else ("CC BY" if lic_raw.upper() == "BY" else lic_raw)
+    sid = key.split(":", 1)[1] if key and ":" in key else (key if key.isdigit() else "")
+    row = _find_credit_row(src_path.parent / "credits.json", key, sid, src_path.name)
+    lic = _normalize_license(str(row.get("license") or "unknown"))
     author = str(row.get("author") or "").strip()
-    title = str(row.get("title") or src_path.stem).strip()
-    url = f"https://freesound.org/s/{sid}/" if sid else str(row.get("url") or "unknown")
+    title = str(row.get("name") or row.get("title") or src_path.stem).strip()
+    url = str(row.get("url") or "").strip() or (f"https://freesound.org/s/{sid}/" if sid else "unknown")
     credit = f'"{title}" by {author} ({url}), {lic}' if lic not in ("CC0", "unknown") and author else None
     return {"key": key, "sid": sid, "title": title, "author": author, "license": lic, "url": url, "credit": credit}
 
@@ -92,7 +125,7 @@ def register_source(proj: Path, item: dict):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Ingest vibe-motion/sound clip into Studio C project")
+    ap = argparse.ArgumentParser(description="Studio C 的 sound 转换：将下载的音效转 48k WAV 并登记到项目")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("ingest", help="Transcode to 48k WAV and register in 04-assets/sources.json")
     p.add_argument("proj", help="Studio C project directory")

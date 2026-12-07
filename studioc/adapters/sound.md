@@ -1,7 +1,7 @@
-# sound 的转换（`github:vibe-motion/sound`）
+# sound 的转换
 
 - **归**：`05-edit · 外接（addon）`（项目配方写成 `"05-edit": {"main": "<风格>", "addons": ["sound"]}`）
-- **原 skill 路径**：`modules/05-edit/addons/sound/`（保留上游文件不动；纯 Python 标准库，另需 `ffmpeg`/`ffprobe` 做格式转码与包络测量）
+- **skill 路径**：`modules/05-edit/addons/sound/`（Studio C 内置重写，纯 Python 标准库，另需 `ffmpeg`/`ffprobe` 做格式转码与包络测量）
 
 ## 调用前
 
@@ -14,18 +14,18 @@
 ```bash
 S=studioc/modules/05-edit/addons/sound/scripts/sfx.py
 
-# 1. 搜索候选（--urls 输出试听链接；按下载量、评分数和录音设备描述筛选）
-python -X utf8 "$S" freesound "pen writing paper" --license cc0 -n 8 --urls
+# 1. 搜索候选（--urls 输出试听链接；按下载量、评分数和录音设备描述筛选，默认只搜 CC0）
+python -X utf8 "$S" freesound "pen writing paper" -n 8 --urls
 
-# 2. 并行下载选中的 fs:<ID> 到项目中间目录
+# 2. 下载选中的 fs:<ID> 到项目中间目录（同时写入同目录 credits.json）
 python -X utf8 "$S" get <项目>/05-edit/work/sfx_raw fs:565206 fs:444431
 ```
 
-网络超时排查见原 skill `references/local-setup.md`（使用当前终端的 HTTP/HTTPS 代理）。
+网络请求自动走系统及环境变量代理（如 `HTTPS_PROXY`），超时 60 秒重试 3 次；可选设置环境变量 `FREESOUND_API_KEY` 走官方 API v2。
 
 ## 调用后（转回 `studio/1` 标准格式）
 
-上游 `sound` 下载的是 Freesound 原始 mp3（且写入 `~/.cache/sfx-sources/index.json` 元数据），未转 48 kHz WAV，也未登记到 `04-assets/sources.json`。用配套脚本 `adapters/sound.py` 一步完成转码、去首尾静音、防削波（≤ -1.2 dBTP）与登记：
+`sound` 下载的是 Freesound 高质量试听 mp3（同时在下载目录生成/追加 `credits.json` 出处记录），未转 48 kHz WAV，也未登记到 `04-assets/sources.json`。用配套脚本 `adapters/sound.py` 一步完成转码、去首尾静音、防削波（≤ -1.2 dBTP）与登记：
 
 ```bash
 python -X utf8 studioc/adapters/sound.py ingest <项目> <项目>/05-edit/work/sfx_raw/fs_565206.mp3 \
@@ -34,8 +34,8 @@ python -X utf8 studioc/adapters/sound.py ingest <项目> <项目>/05-edit/work/s
 
 它会：
 1. 用 `ffmpeg` 将原始音频转为 48 kHz / 16-bit 立体声 PCM WAV，裁掉开头静音、按 `--max-dur` 修整尾音并加短淡入淡出、真峰值控制在 `-1.2 dBTP` 以内，输出到 `<项目>/04-assets/audio/sfx/<id>.wav`；
-2. 从 `~/.cache/sfx-sources/index.json` 自动读出 Freesound 标题、作者、原始链接 `https://freesound.org/s/<id>/` 与许可证，写入 `<项目>/04-assets/sources.json`（`kind: "audio"`；若为 CC BY 自动补全 `x_credit` 供 `08-publish` 署名）；
-3. 风格 skill（如 `lawbrief`、`wallstreet`）在 `05-edit/work/timeline.json` 的 `audio.sfx` 或组件 `props` 中直接引用 `04-assets/audio/sfx/<id>.wav`（或由风格内置 `_sfx/` 调用）。
+2. 从 mp3 同目录的 `credits.json` 自动读出 Freesound 标题、作者、原始链接 `https://freesound.org/s/<id>/` 与许可证，写入 `<项目>/04-assets/sources.json`（`kind: "audio"`；若为 CC BY 自动补全 `x_credit` 供 `08-publish` 署名）；
+3. 风格 skill（如 `wallstreet`）在 `05-edit/work/timeline.json` 的 `audio.sfx` 或组件 `props` 中直接引用 `04-assets/audio/sfx/<id>.wav`（或由风格内置 `_sfx/` 调用）。
 
 ## 中间文件与检查
 
