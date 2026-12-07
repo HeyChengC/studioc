@@ -20,8 +20,8 @@ Studio C 最核心的模块。原则是：**随风格变的装进风格 skill，
 
 | Skill | 角色 | 做什么 | 入口 |
 | :--- | :---: | :--- | :--- |
-| **`lawbrief`** | 主（风格） | 律师普法简报 9:16 竖屏风格（粗宋网格、物理语义动画、真实 CC0 拟音，真人口播与纯配音双模式） | [`lawbrief/SKILL.md`](lawbrief/SKILL.md) |
-| **`sound`** | 外接 | 真录音效（`github:vibe-motion/sound`）：从 Freesound 检索下载 CC0/BY 实录拟音并转 48k WAV 登记出处 | [`addons/sound/SKILL.md`](addons/sound/SKILL.md) |
+| **`wallstreet`** | 主（风格） | 华尔街式财经 / 科技解读短片风格（16:9 横屏 & 9:16 竖屏，真人口播与无人动效双模式） | [`wallstreet/SKILL.md`](wallstreet/SKILL.md) |
+| **`sound`** | 外接 | 真录音效：从 Freesound 按下载量、评分人数和录音描述挑 CC0 音效，转 48k WAV 并登记出处（思路参考 vibe-motion/sound） | [`addons/sound/SKILL.md`](addons/sound/SKILL.md) |
 
 ## 可以接的公开风格
 

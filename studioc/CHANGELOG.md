@@ -1,5 +1,9 @@
 ﻿# CHANGELOG
 
+## 0.9.5（2026-12-12）
+- 公开前整理：`sound` 改成 Studio C 自己重写的版本（命令不变，默认只搜 CC0，下载时记 `credits.json`），思路参考 vibe-motion/sound
+- 会员风格不在公开版里；`.gitignore` 默认挡住 `05-edit` 下没放行的风格
+
 ## 3.0.1（2026-12-10）
 - **进度页修正「跳过步骤」时的完成数**（`assets/progress.html`）：全部做完时的标题、说明、详情和成片卡片原先写死「8 / 8 步」「全部 8 步已完成」，跳过某一步（如不做选题）时会和左侧「7 / 7」对不上；现在都按实际步骤数显示
 - **修复 agent 里进度页「拉不起来」**（`engine/studioc.py open`）：原来不管浏览器有没有弹出来都返回成功，只打印一条编码过的 `file://` 链接，agent 以为已经打开、对话里给的链接又常常点不开。现在会依次尝试系统默认浏览器、`os.startfile` / `start`、`open`、`xdg-open` / `wslview` / `gio open`，并如实输出「已打开：是 / 否」（退出码 `0` / `3`）和本地文件路径；新增 `--serve`（在 127.0.0.1 起只服务本项目的后台小服务器、给 http 链接，重复执行复用同一端口）和 `--no-browser`（只给链接不弹窗）；`SKILL.md`、`references/talk.md` 同步改成按输出结果处理
@@ -78,7 +82,7 @@
   - `04-assets`：`cn-sourcing` → `media`、`footage` → `mediaclip`、`news-snap` → `medianews`、`bgm` → `mediabgm`
   - `07-compliance`：`publish-check` → `check`
   - `08-publish`：`publish-fill` → `publish`
-  - `05-edit` 的 `wallstreet`、`lawbrief`、`sound` 保持原名不变
+  - `05-edit` 的 `wallstreet`、`sound` 保持原名不变
 - `engine/studioc.py` 内置 `SKILL_ALIASES` 旧名无感兼容：`prefer`、`doctor --only`、`set`、`log`、`ask`、`recipe` 及老项目/旧 `config.json` 读写自动将旧名映射至新名；`prefer` 同时拦截 `voicetemp` 与旧名 `temp-voice` 设为默认配音
 
 ## 0.7.2（2026-12-02）

@@ -19,3 +19,8 @@ studioc/modules/06-cover/*/*/scripts/local.json
 studioc/modules/03-voice/*/scripts/local.json
 studioc/env.json
 studioc/recipes/*.json
+
+# 05-edit 下的风格默认不进公开版，只有下面放行的才提交（会员风格只留在本机）
+studioc/modules/05-edit/*/
+!studioc/modules/05-edit/wallstreet/
+!studioc/modules/05-edit/addons/

@@ -170,26 +170,6 @@
    "note": "华尔街式财经/科技解读短片：支持 16:9 横屏（33 场景+口播层+手写档）与 9:16 竖屏（20 个精装 vp-* 组件+29 个 v-* 场景），真人口播与无人动效包装双模式，直接读写 Studio C 标准文件"
   },
   {
-   "name": "lawbrief",
-   "module": "05-edit",
-   "role": "main",
-   "kind": "style",
-   "path": "modules/05-edit/lawbrief",
-   "adapter": null,
-   "needs": [
-    "node>=18",
-    "ffmpeg",
-    "ffprobe",
-    "npm:modules/05-edit/lawbrief",
-    "chromium:modules/05-edit/lawbrief",
-    "py:faster_whisper=faster-whisper",
-    "py:numpy"
-   ],
-   "version": "0.5.3",
-   "checked": "2026-12-02",
-   "note": "法律简报风 9:16 竖屏剪辑出片：粗宋网格 + 主角级视觉语义大片（巨幅撕裂/机械天平/主体分流/切割落锁/闯关吐纸/真笔书写）+ 虚拟镜头定制舞台（law-rig）+ 文案实时造图造骨（gen_img + rig_prep）+ 长视频分段编排/断点续渲/去重混音 + 真实 CC0 拟音"
-  },
-  {
    "name": "sound",
    "module": "05-edit",
    "role": "addon",
@@ -201,8 +181,8 @@
     "ffprobe"
    ],
    "version": "1.0.0",
-   "checked": "2026-12-02",
-   "note": "真录音效外接（github:vibe-motion/sound）：按下载量、评分、录音设备描述与 CC0/BY 许可从 Freesound 检索下载实录拟音；配套 adapters/sound.md + sound.py 自动转 48k WAV 并登记 sources.json"
+   "checked": "2026-12-07",
+   "note": "真录音效：去 Freesound 按下载量、评分人数和录音描述挑 CC0 音效，转 48k WAV 并登记出处（思路参考 vibe-motion/sound）"
   },
   {
    "name": "cover",

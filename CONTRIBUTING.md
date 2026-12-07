@@ -33,6 +33,8 @@
 
 手头已经有能出片的风格 skill，照 [`studioc/references/intake.md`](studioc/references/intake.md) 写一份 `adapters/<名>.md` 就能接上，不用动它原来的代码。
 
+新加的公开风格要在 `.gitignore` 里放行：`!studioc/modules/05-edit/<名字>/`。
+
 ## 四、提交前查四件事
 
 1. 拿一条测试片跑过 `python studioc/engine/studioc.py check <测试项目> --deep`。

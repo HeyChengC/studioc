@@ -6,7 +6,7 @@
 - [x] 2026-12-03：06 封面·标题·标签新增并列主 skill `coverai`（`modules/06-cover/coverai`，锁脸 + 动作道具互动生图 + 三层本机隔离 API + 去模板化实拍规范 + 160px 缩略图联系表与五平台标题标签强校验）
 - [x] 2026-12-03：06 封面·标题·标签接入原生主 skill `cover`（视频抽帧再处理 + Playwright 4 套母版/6 画幅 + 可选本地隔离生图 API + 五平台标题标签强校验）
 - [x] 2026-12-02：wallstreet 拆为原生 05-edit 风格 skill（`modules/05-edit/wallstreet`，双画幅双模式验证通过）
-- [x] 2026-12-02：05-edit 接入法律简报风主风格 `lawbrief`（`modules/05-edit/lawbrief`，9:16 粗宋网格与视觉语义大片）与外接真录音效 `sound`（`modules/05-edit/addons/sound` + `adapters/sound.md`，Freesound CC0/BY 实录拟音）
+- [x] 2026-12-02：05-edit 接入外接真录音效 `sound`（`modules/05-edit/addons/sound` + `adapters/sound.md`，Freesound CC0 实录拟音）
 - [ ] 用一条真口播从 00 跑到 08 完整串测 wallstreet 全链路（含发布页填表）
 - [x] 2026-12-10：补齐 01-topic 默认选题主 skill `topic`（HKRR 选题，账号选题记录放仓库外）
 - [x] 2026-12-01：08 待发布接入 publish（抖音/B站/视频号自动填、小红书手动交接、X 用户浏览器文字当先；不点发布、不抢前台）
