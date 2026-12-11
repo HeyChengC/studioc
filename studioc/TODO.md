@@ -8,10 +8,12 @@
 - [x] 2026-12-02：wallstreet 拆为原生 05-edit 风格 skill（`modules/05-edit/wallstreet`，双画幅双模式验证通过）
 - [x] 2026-12-02：05-edit 接入法律简报风主风格 `lawbrief`（`modules/05-edit/lawbrief`，9:16 粗宋网格与视觉语义大片）与外接真录音效 `sound`（`modules/05-edit/addons/sound` + `adapters/sound.md`，Freesound CC0/BY 实录拟音）
 - [ ] 用一条真口播从 00 跑到 08 完整串测 wallstreet 全链路（含发布页填表）
-- [ ] 补齐 01-topic 默认选题主 skill（其余 02–08 共 15 个内置/外接 skill 已接入，归属见 lab\studio-core\DESIGN.md 第十二节，needs 已写全）
+- [x] 2026-12-10：补齐 01-topic 默认选题主 skill `topic`（HKRR 选题，账号选题记录放仓库外）
 - [x] 2026-12-01：08 待发布接入 publish（抖音/B站/视频号自动填、小红书手动交接、X 用户浏览器文字当先；不点发布、不抢前台）
 - [x] 2026-12-01：check 规则来源（L01–L21、四平台、C1–C3）全部重新核实至 2026-12-01，下次复核 2027-01-01
 - [ ] 每条片的审片记录怎么写回风格的验证记录（别人的风格不改它的文件，记在哪待定）
+- [ ] 03 配音三件套（voicetemp / voiceapi / voicehost）对齐代码合一：voicetemp、voiceapi 已共用（2026-12-10），voicehost 待合
+- [ ] 05-edit 接入更多本机风格（paper-diorama 等）
 - [ ] 各家 agent 会不会扫到 modules/ 里的子 skill：装进 Claude Code、ZCode、WorkBuddy 试一下
 - [ ] doctor --fix 在一台新 Windows 上实测：winget 国内速度、装完要不要重开
 - [ ] projects_root 和 works\ 作品文件夹（brief.md / source / assets / renders / final）怎么对上

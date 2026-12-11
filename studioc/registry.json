@@ -2,6 +2,18 @@
  "spec": "studio/1",
  "skills": [
   {
+   "name": "topic",
+   "module": "01-topic",
+   "role": "main",
+   "kind": null,
+   "path": "modules/01-topic/topic",
+   "adapter": null,
+   "needs": [],
+   "version": "1.0.0",
+   "checked": "2026-12-10",
+   "note": "选题：HKRR 找宏大、深邃、换角度的选题，核实数字后给用户挑，选定写 topic.md；账号选题记录放仓库外"
+  },
+  {
    "name": "script",
    "module": "02-script",
    "role": "main",
@@ -21,11 +33,13 @@
    "path": "modules/03-voice/voicetemp",
    "adapter": null,
    "needs": [
-    "py:edge_tts=edge-tts"
+    "py:edge_tts=edge-tts",
+    "py:numpy",
+    "ffmpeg"
    ],
-   "version": "1.0.0",
-   "checked": "2026-12-02",
-   "note": "临时配音：edge-tts 通用音色，给画面排时间用，交片前换正式配音"
+   "version": "2.0.0",
+   "checked": "2026-12-10",
+   "note": "临时配音：edge-tts 通用音色，默认整篇合成，与 voiceapi 共用对齐和停顿代码；给画面排时间用，交片前换正式配音"
   },
   {
    "name": "voicehost",
@@ -50,10 +64,15 @@
    "kind": null,
    "path": "modules/03-voice/voiceapi",
    "adapter": null,
-   "needs": [],
-   "version": "1.0.0",
-   "checked": "2026-12-02",
-   "note": "正式配音：调语音合成接口（先接豆包），用户本人声音做的音色；先报字数、问过再调；逐字时间用接口的，没有就识别对齐"
+   "needs": [
+    "ffmpeg",
+    "ffprobe",
+    "py:numpy",
+    "py:faster_whisper=faster-whisper"
+   ],
+   "version": "2.0.0",
+   "checked": "2026-12-10",
+   "note": "正式配音：调语音合成接口（先接豆包），用户本人声音做的音色；默认整篇合成、整条识别逐字对齐，可收紧停顿；密钥放仓库外的本机配置；先报字数、问过再调"
   },
   {
    "name": "media",

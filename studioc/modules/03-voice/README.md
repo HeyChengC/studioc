@@ -15,5 +15,5 @@
 | Skill | 角色 | 适用场景 | 怎么做 | 入口 |
 | :--- | :---: | :--- | :--- | :--- |
 | **`voicehost`** | 主 | 真人口播视频 / 纯录音 | 复用 02 的 `asr.json`，缩短过长停顿并做 10ms 淡入淡出防爆音；口头语和重复句只写进 `cuts.json` 给建议，用户同意才剪 | [`voicehost/SKILL.md`](voicehost/SKILL.md) |
-| **`voiceapi`** | 主 | 正式 AI 配音（豆包） | 用本人音色；不加 `--yes` 只报句数和字数（退出码 2），问过再调；支持接口字幕时间轴或 Whisper 对齐；未改句子不重合成 | [`voiceapi/SKILL.md`](voiceapi/SKILL.md) |
+| **`voiceapi`** | 主 | 正式 AI 配音（豆包） | v2.0：用本人音色（须登记进 `own_voices`）；默认整篇一次合成、整条识别逐字对齐，可指定句后停顿或只剪静音收紧；密钥放仓库外本机配置（`--init` / `--check`）；不加 `--yes` 只报段数和字数（退出码 2），问过再调；只重做改过的段 | [`voiceapi/SKILL.md`](voiceapi/SKILL.md) |
 | **`voicetemp`** | 主 | 前期先排画面时间线 | 用 `edge-tts` 快速出占位音和时间轴；**不能当成片交出去**，发布前必须换成 `voiceapi` 或 `voicehost` | [`voicetemp/SKILL.md`](voicetemp/SKILL.md) |

@@ -62,7 +62,7 @@ Studio C 的做法很简单：把整条流程切成 **8 个模块**，配一个�
 
 | 模块 | 干什么 | 产出（见 [`SPEC.md`](SPEC.md)） | 内置 Skill | 角色 | 做什么 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **`01-topic`** | 选题 | `topic.md` | *自选接入* | 主 | 热点追踪、对标拆解、选题库；给了稿子或口播自动跳过 |
+| **`01-topic`** | 选题 | `topic.md` | [`topic`](studioc/modules/01-topic/topic/SKILL.md) | 主 | **HKRR 选题**：发散 15 个筛到 7–8 个、核实数字、推荐 1–2 个，选定写 `topic.md`；账号选题记录放仓库外；给了稿子或口播自动跳过 |
 | **`02-script`** | 写稿 / 转稿 | `script.json`、`facts.md` | [`script`](studioc/modules/02-script/script/SKILL.md) | 主 | 按账号风格档案写口播稿、整理原稿、`transcribe.py` 口播转稿、`lint.py` 查读法和长句、按意见只改受影响的句子 |
 | **`03-voice`** | 配音 / 口播精修 | `voice.wav`、**`words.json` ★**、`[host.mp4]` | [`voicehost`](studioc/modules/03-voice/voicehost/SKILL.md)<br>[`voiceapi`](studioc/modules/03-voice/voiceapi/SKILL.md)<br>[`voicetemp`](studioc/modules/03-voice/voicetemp/SKILL.md) | 主<br>主<br>主 | **真人口播精修**：缩停顿、复用 ASR，口头语只给建议<br>**正式配音**：豆包 TTS（先报字数问过再调，带逐字时间）<br>**临时配音**：`edge-tts` 排时间线用（终审和发布硬拦） |
 | **`04-assets`** | 找素材 | 素材文件、**`sources.json` ★** | [`media`](studioc/modules/04-assets/media/SKILL.md)<br>[`mediaclip`](studioc/modules/04-assets/addons/mediaclip/SKILL.md)<br>[`medianews`](studioc/modules/04-assets/addons/medianews/SKILL.md)<br>[`mediabgm`](studioc/modules/04-assets/addons/mediabgm/SKILL.md) | 主<br>外接<br>外接<br>外接 | **国内找素材**：人民网、B站、巨潮公告直连搜索和授权判断<br>**实拍视频**：只下要用的几秒、联系表、切点、原帧率抽帧<br>**新闻截图**：去悬浮条、等字体、量关键句的框<br>**配乐**：Mixkit / incompetech 选曲，记授权和 CC BY 署名，截长度 |
@@ -221,9 +221,11 @@ python ~/.claude/skills/studioc/engine/studioc.py doctor --only publish voicehos
 
 | 环境变量 | 谁用 | 干什么 |
 | :--- | :---: | :--- |
-| `DOUBAO_API_KEY` | `03 voiceapi` | 火山引擎新版控制台 API Key（旧版用 `DOUBAO_APP_ID` + `DOUBAO_ACCESS_KEY`） |
-| `DOUBAO_VOICE` | `03 voiceapi` | 音色 ID（本人复刻音色一般以 `S_` 开头） |
-| `DOUBAO_RESOURCE` | `03 voiceapi` | 可不设；`S_` 开头默认用 `seed-icl-2.0`，其余用 `seed-tts-2.0` |
+| `STUDIOC_TTS_KEY` | `03 voiceapi` | 火山引擎新版控制台 API Key（兼容 `DOUBAO_API_KEY`、`VOLC_TTS_KEY`；旧版控制台用 `DOUBAO_APP_ID` + `DOUBAO_ACCESS_KEY`）。也可以不用环境变量：`api_voice.py --init` 在仓库外生成本机 `voice_api.json` 再填 |
+| `STUDIOC_TTS_VOICE` | `03 voiceapi` | 音色 ID（兼容 `DOUBAO_VOICE`；本人复刻音色一般以 `S_` 开头） |
+| `STUDIOC_OWN_VOICES` | `03 voiceapi` | 确认过是本人或已授权的音色 ID，逗号分隔；不在里面的音色不合成 |
+| `STUDIOC_TTS_RESOURCE` | `03 voiceapi` | 可不设（兼容 `DOUBAO_RESOURCE`）；`S_` 开头默认用 `seed-icl-2.0`，其余用 `seed-tts-2.0` |
+| `STUDIOC_TTS_RATE` | `03 voiceapi` | 可不设；语速 -50 到 100，0 是原速 |
 | `WHISPER_MODEL` | `02 / 03` | `faster-whisper` 模型名，默认 `large-v3` |
 | `STUDIOC_CACHE_DIR` | `04 mediabgm` | 曲库目录和配乐缓存（兼容 `STUDIO_CACHE_DIR`） |
 | `STUDIOC_BROWSER_DIR` | `08 publish` | 专用发布浏览器的登录态目录（兼容 `STUDIO_BROWSER_DIR`） |
@@ -255,7 +257,7 @@ python ~/.claude/skills/studioc/engine/studioc.py doctor --only publish voicehos
 - [x] `07-compliance`：`check`（37 条规则核实至 `2026-12-01`）
 - [x] `08-publish`：`publish`（五平台待发布交接：抖音/B站/视频号自动填、小红书手动交接、X 文字当先）
 - [ ] 用真人口播从 `00` 跑到 `08` 完整串测含发布页填表
-- [ ] 补齐 `01-topic` 默认选题主 skill
+- [x] 补齐 `01-topic` 默认选题主 skill（`topic`，2026-12-10）
 
 完整记录见 [**studioc/CHANGELOG.md**](studioc/CHANGELOG.md) 和 [**studioc/TODO.md**](studioc/TODO.md)。
 
