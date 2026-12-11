@@ -1468,19 +1468,106 @@ def cmd_progress(proj):
         return _refresh(proj)
 
 
-def cmd_open(proj):
+def _launch(target, is_url=False):
+    """尽力用系统默认浏览器打开；真打开了才返回 True（不再吞掉失败）。"""
+    import subprocess, webbrowser
     from pathlib import Path
-    import webbrowser
+    uri = target if is_url else Path(target).as_uri()
+    try:
+        if webbrowser.open(uri, new=2):
+            return True
+    except Exception:
+        pass
+    cmds = []
+    if os.name == 'nt':
+        try:
+            os.startfile(target)
+            return True
+        except Exception:
+            pass
+        cmds.append(['cmd', '/c', 'start', '', target])
+    elif sys.platform == 'darwin':
+        cmds.append(['open', target])
+    else:
+        cmds += [['xdg-open', target], ['wslview', target], ['gio', 'open', target]]
+    for c in cmds:
+        try:
+            r = subprocess.run(c, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=15)
+            if r.returncode == 0:
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def _port_alive(port):
+    import socket
+    try:
+        with socket.create_connection(('127.0.0.1', int(port)), timeout=0.5):
+            return True
+    except Exception:
+        return False
+
+
+def _serve(proj):
+    """在 127.0.0.1 起一个只服务本项目目录的后台小服务器，返回 http 链接；已有就复用。"""
+    import socket, subprocess
+    root = os.path.abspath(proj)
+    info_p = P(proj, '.progress_serve.json')
+    info = rj(info_p, {})
+    if isinstance(info, dict) and info.get('root') == root and info.get('port') and _port_alive(info['port']):
+        return 'http://127.0.0.1:%d/progress.html' % int(info['port'])
+    s = socket.socket()
+    s.bind(('127.0.0.1', 0))
+    port = s.getsockname()[1]
+    s.close()
+    kw = {}
+    if os.name == 'nt':
+        kw['creationflags'] = 0x00000008 | 0x00000200 | 0x08000000  # DETACHED | NEW_GROUP | NO_WINDOW
+    else:
+        kw['start_new_session'] = True
+    pr = subprocess.Popen([sys.executable, '-m', 'http.server', str(port), '--bind', '127.0.0.1',
+                           '--directory', root], stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, **kw)
+    for _ in range(40):
+        if _port_alive(port):
+            break
+        time.sleep(0.1)
+    else:
+        return None
+    try:
+        with open(info_p, 'w', encoding='utf-8') as f:
+            json.dump({'root': root, 'port': port, 'pid': pr.pid, 'at': now()}, f, ensure_ascii=False)
+    except OSError:
+        pass
+    return 'http://127.0.0.1:%d/progress.html' % port
+
+
+def cmd_open(proj, serve=False, no_browser=False):
+    """打开实时进度页。退出码：0 = 已打开；3 = 没能自动打开（照输出里的链接发给用户）。"""
+    from pathlib import Path
     with locked(proj):
         _sync_progress_html(proj)
         _refresh(proj)
-    uri = Path(os.path.abspath(P(proj, 'progress.html'))).as_uri()
-    print(uri)
-    try:
-        webbrowser.open(uri, new=2)
-    except Exception:
-        pass
-    return 0
+    path = os.path.abspath(P(proj, 'progress.html'))
+    url = None
+    if serve:
+        url = _serve(proj)
+        if not url:
+            print('本地小服务器没起来，改用文件链接', file=sys.stderr)
+    link = url or Path(path).as_uri()
+    opened = False
+    if not no_browser:
+        opened = _launch(url, is_url=True) if url else _launch(path)
+    print('进度页文件：' + path)
+    print('进度页链接：' + link)
+    if opened:
+        print('已打开：是')
+        return 0
+    print('已打开：否' + ('（按要求没弹窗）' if no_browser else '（这个环境弹不出浏览器）'))
+    print('下一步：把上面的文件或链接做成可点链接发给用户；对话界面点不开 file:// 链接时，改用 open --serve 拿 http 链接')
+    return 3
 
 
 # ---------- 问题：skill 交回给 Studio C，Studio C 一次问用户 ----------
@@ -2010,7 +2097,7 @@ def main(argv=None):
     p.add_argument('--fail', action='store_true'); p.add_argument('--note', default=''); p.add_argument('--version')
     p = sp.add_parser('check'); p.add_argument('proj'); p.add_argument('modules', nargs='*'); p.add_argument('--deep', action='store_true')
     p = sp.add_parser('progress'); p.add_argument('proj')
-    p = sp.add_parser('open'); p.add_argument('proj')
+    p = sp.add_parser('open'); p.add_argument('proj'); p.add_argument('--serve', action='store_true', help='起本机小服务器，给 http://127.0.0.1 链接（对话界面点不开 file:// 时用）'); p.add_argument('--no-browser', action='store_true', help='只给链接，不弹浏览器')
     p = sp.add_parser('recipe'); p.add_argument('proj'); p.add_argument('name')
     p = sp.add_parser('ask'); p.add_argument('proj'); p.add_argument('module'); p.add_argument('question')
     p.add_argument('--skill'); p.add_argument('--options', nargs='*'); p.add_argument('--default')
@@ -2036,7 +2123,7 @@ def main(argv=None):
     if a.cmd == 'progress':
         return cmd_progress(a.proj)
     if a.cmd == 'open':
-        return cmd_open(a.proj)
+        return cmd_open(a.proj, serve=a.serve, no_browser=a.no_browser)
     if a.cmd == 'recipe':
         return cmd_recipe(a.proj, a.name)
     if a.cmd == 'ask':
