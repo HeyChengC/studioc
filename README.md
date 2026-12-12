@@ -63,14 +63,14 @@ Studio C 的做法是把流程切成 8 个模块，每个模块只读写自己�
 
 | 模块 | 做什么 | 内置 skill | 交出来的文件 |
 | :--- | :--- | :--- | :--- |
-| `01-topic` 选题 | 按 HKRR 发散选题，核实关键数字，推荐 1 到 2 个。给了稿子或口播就跳过 | [`topic`](studioc/modules/01-topic/topic/SKILL.md) | `topic.md` |
-| `02-script` 写稿 | 按账号的口播风格写稿，或者整理你的原稿、把口播转成文字；查读音和长句 | [`script`](studioc/modules/02-script/script/SKILL.md) | `script.json`、`facts.md` |
-| `03-voice` 配音 | 真人口播去停顿（`voicehost`）、豆包正式配音（`voiceapi`）、临时配音排时间线（`voicetemp`），都输出逐字时间轴 | [`voicehost`](studioc/modules/03-voice/voicehost/SKILL.md) [`voiceapi`](studioc/modules/03-voice/voiceapi/SKILL.md) [`voicetemp`](studioc/modules/03-voice/voicetemp/SKILL.md) | `voice.wav`、`words.json` |
-| `04-assets` 素材 | 人民网、B 站、巨潮公告等国内来源直连搜索；实拍片段只下要用的几秒；新闻截图；配乐。每样都记出处和授权 | [`media`](studioc/modules/04-assets/media/SKILL.md) [`mediaclip`](studioc/modules/04-assets/addons/mediaclip/SKILL.md) [`medianews`](studioc/modules/04-assets/addons/medianews/SKILL.md) [`mediabgm`](studioc/modules/04-assets/addons/mediabgm/SKILL.md) | 素材文件、`sources.json` |
-| `05-edit` 剪辑 | 先写分镜表，再交给风格 skill 出片，最后统一审片；音效可以从 Freesound 挑 CC0 实录 | [`wallstreet`](studioc/modules/05-edit/wallstreet/SKILL.md) [`sound`](studioc/modules/05-edit/addons/sound/SKILL.md) | `shots.md`、`film.mp4`、`review.json` |
-| `06-cover` 封面 | 从成片抽帧做封面（本地跑，不花钱），或者用生图接口做动作感封面；按平台校验标题和标签长度 | [`cover`](studioc/modules/06-cover/cover/SKILL.md) [`coverai`](studioc/modules/06-cover/coverai/SKILL.md) | `cover_*.png`、`meta.json` |
-| `07-compliance` 合规 | 稿子写完查一次，发布前再查一次：37 条法规和平台规则，抽帧做 OCR，拦临时配音和不能商用的配乐 | [`check`](studioc/modules/07-compliance/check/SKILL.md) | `issues.json`、`report.md` |
-| `08-publish` 待发布 | 抖音、B 站、视频号自动填到发布前并回读核对；小红书和 X 把文案备好交给你 | [`publish`](studioc/modules/08-publish/publish/SKILL.md) | `<平台>.json` |
+| 01 选题 | 按 HKRR 发散选题，核实关键数字，推荐 1 到 2 个。给了稿子或口播就跳过 | [`topic`](studioc/modules/01-topic/topic/SKILL.md) | `topic.md` |
+| 02 写稿 | 按账号的口播风格写稿，或者整理你的原稿、把口播转成文字；查读音和长句 | [`script`](studioc/modules/02-script/script/SKILL.md) | `script.json`、`facts.md` |
+| 03 配音 | 真人口播去停顿（`voicehost`）、豆包正式配音（`voiceapi`）、临时配音排时间线（`voicetemp`），都输出逐字时间轴 | [`voicehost`](studioc/modules/03-voice/voicehost/SKILL.md) [`voiceapi`](studioc/modules/03-voice/voiceapi/SKILL.md) [`voicetemp`](studioc/modules/03-voice/voicetemp/SKILL.md) | `voice.wav`、`words.json` |
+| 04 素材 | 人民网、B 站、巨潮公告等国内来源直连搜索；实拍片段只下要用的几秒；新闻截图；配乐。每样都记出处和授权 | [`media`](studioc/modules/04-assets/media/SKILL.md) [`mediaclip`](studioc/modules/04-assets/addons/mediaclip/SKILL.md) [`medianews`](studioc/modules/04-assets/addons/medianews/SKILL.md) [`mediabgm`](studioc/modules/04-assets/addons/mediabgm/SKILL.md) | 素材文件、`sources.json` |
+| 05 剪辑 | 先写分镜表，再交给风格 skill 出片，最后统一审片；音效可以从 Freesound 挑 CC0 实录 | [`wallstreet`](studioc/modules/05-edit/wallstreet/SKILL.md) [`sound`](studioc/modules/05-edit/addons/sound/SKILL.md) | `shots.md`、`film.mp4`、`review.json` |
+| 06 封面 | 从成片抽帧做封面（本地跑，不花钱），或者用生图接口做动作感封面；按平台校验标题和标签长度 | [`cover`](studioc/modules/06-cover/cover/SKILL.md) [`coverai`](studioc/modules/06-cover/coverai/SKILL.md) | `cover_*.png`、`meta.json` |
+| 07 合规 | 稿子写完查一次，发布前再查一次：37 条法规和平台规则，抽帧做 OCR，拦临时配音和不能商用的配乐 | [`check`](studioc/modules/07-compliance/check/SKILL.md) | `issues.json`、`report.md` |
+| 08 待发布 | 抖音、B 站、视频号自动填到发布前并回读核对；小红书和 X 把文案备好交给你 | [`publish`](studioc/modules/08-publish/publish/SKILL.md) | `<平台>.json` |
 
 默认顺序是 `01 → 02 → 07（先查稿子）→ 03 和 04 同时做 → 05 → 06 → 07（发布前）→ 08`。
 
@@ -137,7 +137,7 @@ Studio C 的做法是把流程切成 8 个模块，每个模块只读写自己�
 | :--- | :---: | :--- |
 | 抖音 | 30 字 | 自动填：传视频、标题简介话题、横竖两张封面、AI 声明，每项填完读回来核对并截图 |
 | B 站 | 80 字 | 自动填：支持分区和转载来源，配乐署名自动加到简介末尾 |
-| 视频号 | 短标题 16 字 | 自动填：短标题超长会退回 06 改，不硬截 |
+| 视频号 | 16 字 | 自动填：这里限的是短标题，超长会退回 06 改，不硬截 |
 | 小红书 | 20 字 | 不做页面自动操作（风控太严），文案写进 `08-publish/work/xiaohongshu_文案.md`，素材文件夹替你打开 |
 | X | 280 字符 | 在你自己已登录的浏览器里打开发帖框，正文带好；会提醒 140 秒的视频时长上限 |
 
