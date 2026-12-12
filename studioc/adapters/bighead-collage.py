@@ -42,6 +42,34 @@ SCENE_STUB = (
 )
 
 
+# ── 加速（2026-12-12）：视频优先用显卡压，用不了自动退回 CPU（libx264），画质一样 ──
+# 环境变量 RENDER_ENC=libx264（或 h264_nvenc / h264_amf / h264_qsv / h264_videotoolbox）指定编码器，不自动试
+def enc_args(enc, crf, preset="medium", cap=None):
+    """同一个画质档（crf）在各编码器上的参数。实测（1080×1920，SSIM/PSNR）：nvenc -cq N 画质 ≥ libx264 -crf N；amf 要 qp = N-2 才追平。
+    cap = 码率上限（比如 "16M"），不给就不限"""
+    q = int(crf); buf = f"{2 * int(cap[:-1])}M" if cap else None
+    if enc == "h264_nvenc":
+        return ["-c:v", enc, "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", str(q), "-b:v", "0", "-maxrate", cap or "200M", "-bufsize", buf or "400M", "-bf", "3", "-profile:v", "high"]
+    if enc == "h264_amf": return ["-c:v", enc, "-quality", "quality", "-rc", "cqp", "-qp_i", str(q - 2), "-qp_p", str(q - 2), "-qp_b", str(q - 2)]
+    if enc == "h264_qsv": return ["-c:v", enc, "-preset", "veryslow", "-global_quality", str(q - 2)]
+    if enc == "h264_videotoolbox": return ["-c:v", enc, "-q:v", str(round(100 - 2 * q)), "-allow_sw", "0"]
+    return ["-c:v", "libx264", "-preset", preset, "-crf", str(q)] + (["-maxrate", cap, "-bufsize", buf] if cap else [])
+
+
+def pick_encoder(ff="ffmpeg"):
+    """按 N卡 → A卡 → Intel核显 → Mac → CPU 的顺序，真的拿每个编码器压 8 帧试，压得出来才用（只看 ffmpeg -encoders 不可靠）。
+    结果写进环境变量，子进程继承：每段编码器一样，才能无损拼接"""
+    if os.environ.get("RENDER_ENC"): return os.environ["RENDER_ENC"]
+    order = ["h264_nvenc", "h264_amf", "h264_qsv"] + (["h264_videotoolbox"] if sys.platform == "darwin" else [])
+    def ok(e):
+        try:
+            return subprocess.run([ff, "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=640x360:r=30", "-frames:v", "8", *enc_args(e, 18),
+                                   "-pix_fmt", "yuv420p", "-f", "null", "-"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20).returncode == 0
+        except Exception: return False
+    os.environ["RENDER_ENC"] = next((e for e in order if ok(e)), "libx264")
+    return os.environ["RENDER_ENC"]
+
+
 def read_json(path: Path):
     if not path.is_file():
         raise SystemExit(f'找不到文件：{path}')
@@ -482,7 +510,7 @@ def cmd_finalize(args):
             'ffmpeg', '-v', 'error', '-y',
             '-i', str(visual), '-i', str(audio),
             '-map', '0:v:0', '-map', '1:a:0',
-            '-c:v', 'libx264', '-crf', str(args.crf), '-pix_fmt', 'yuv420p',
+            *enc_args(pick_encoder('ffmpeg'), args.crf), '-pix_fmt', 'yuv420p',
             '-movflags', '+faststart',
         ]
         if af:

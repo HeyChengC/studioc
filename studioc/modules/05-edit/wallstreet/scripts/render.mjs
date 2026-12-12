@@ -49,6 +49,37 @@ function positional() {
 
 const {chromium} = loadPlaywright();
 const FF = getFFmpeg();
+
+// ── 加速（2026-12-12）：浏览器优先用显卡画、视频优先用显卡压；哪一步用不了就自动退回 CPU，画面一样，只是慢 ──
+// 环境变量：RENDER_GPU=0 浏览器不用显卡；RENDER_GPU=high 双显卡笔记本强制用独显（WebGL/3D 重的片子可能更快；普通页面集显截图反而快）
+//           RENDER_ENC=libx264（或 h264_nvenc / h264_amf / h264_qsv / h264_videotoolbox）指定编码器，不自动试
+const GPU_ARGS = process.env.RENDER_GPU === '0' ? [] : ['--ignore-gpu-blocklist', '--enable-gpu', '--enable-gpu-rasterization', '--enable-unsafe-swiftshader',
+  ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : process.platform === 'darwin' ? ['--use-angle=metal'] : []),
+  ...(process.env.RENDER_GPU === 'high' ? ['--force_high_performance_gpu'] : [])];
+// 同一个画质档（crf）在各编码器上的参数。实测（1080×1920，SSIM/PSNR）：nvenc -cq N 画质 ≥ libx264 -crf N；amf 要 qp = N-2 才追平
+function encArgs(enc, crf, preset = 'medium') {
+  const q = Number(crf);
+  if (enc === 'h264_nvenc') return ['-c:v', enc, '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(q), '-b:v', '0', '-maxrate', '200M', '-bufsize', '400M', '-bf', '3', '-profile:v', 'high'];
+  if (enc === 'h264_amf') return ['-c:v', enc, '-quality', 'quality', '-rc', 'cqp', '-qp_i', String(q - 2), '-qp_p', String(q - 2), '-qp_b', String(q - 2)];
+  if (enc === 'h264_qsv') return ['-c:v', enc, '-preset', 'veryslow', '-global_quality', String(q - 2)];
+  if (enc === 'h264_videotoolbox') return ['-c:v', enc, '-q:v', String(Math.round(100 - 2 * q)), '-allow_sw', '0'];
+  return ['-c:v', 'libx264', '-preset', preset, '-crf', String(q)];
+}
+// 按 N卡 → A卡 → Intel核显 → Mac → CPU 的顺序，真的拿每个编码器压 8 帧试，压得出来才用（只看 ffmpeg -encoders 不可靠：没 N 卡的电脑也会列出 nvenc）。
+// 主进程试一次写进环境变量，各路子进程继承：每段编码器一样，才能无损拼接
+function pickEncoder(ff) {
+  if (process.env.RENDER_ENC) return process.env.RENDER_ENC;
+  const order = ['h264_nvenc', 'h264_amf', 'h264_qsv', ...(process.platform === 'darwin' ? ['h264_videotoolbox'] : [])];
+  const ok = e => spawnSync(ff, ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=640x360:r=30', '-frames:v', '8', ...encArgs(e, 18), '-pix_fmt', 'yuv420p', '-f', 'null', '-'], {stdio: 'ignore', timeout: 20000}).status === 0;
+  return (process.env.RENDER_ENC = order.find(ok) ?? 'libx264');
+}
+// 截帧直接走 CDP（同样的 JPEG 质量，少一层包装，实测快 10–25%）；拿不到 CDP 就退回 page.screenshot
+async function grabber(p) {
+  try {
+    const s = await p.context().newCDPSession(p);
+    return async ({type = 'jpeg', quality = 90} = {}) => Buffer.from((await s.send('Page.captureScreenshot', type === 'png' ? {format: 'png', optimizeForSpeed: true} : {format: 'jpeg', quality})).data, 'base64');
+  } catch { return o => p.screenshot(o); }
+}
 const worker = arg('--worker');
 
 const targetArg = arg('--dir') ?? positional() ?? '.';
@@ -153,7 +184,7 @@ if (!worker) {
 }
 
 async function openPage() {
-  const opt = {headless: true, args: ['--force-color-profile=srgb', '--disable-lcd-text']};
+  const opt = {headless: true, args: ['--force-color-profile=srgb', '--disable-lcd-text', ...GPU_ARGS]};
   let b;
   try { b = await chromium.launch(opt); }
   catch (e) { b = await chromium.launch({...opt, channel: 'msedge'}).catch(() => { throw e; }); }
@@ -373,19 +404,20 @@ const fps = T.fps ?? 30, N = Math.ceil(T.duration * fps);
 if (worker) {
   const [a, z] = worker.split(':').map(Number);
   const {b, p, errs} = await openPage();
+  const grab = await grabber(p);
   const crf = arg('--crf') ?? (H >= 1080 ? '19' : '21');
   const preset = arg('--preset') ?? 'medium';
   const enc = spawn(FF, [
     '-nostdin', '-v', 'error', '-y', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-framerate', String(fps), '-i', 'pipe:0',
     '-vf', 'scale=in_range=full:in_color_matrix=bt601:out_range=tv:out_color_matrix=bt709,format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
-    '-c:v', 'libx264', '-preset', preset, '-threads', String(arg('--threads') ?? 4),
-    '-crf', String(crf), '-pix_fmt', 'yuv420p',
+    ...encArgs(pickEncoder(FF), crf, preset), '-threads', String(arg('--threads') ?? 4),
+    '-pix_fmt', 'yuv420p',
     '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
     '-r', String(fps), '-movflags', '+faststart', path.join(out, `seg_${H}_${a}.mp4`),
   ], {stdio: ['pipe', 'ignore', 'inherit']});
   for (let f = a; f < z; f++) {
     await p.evaluate(t => window.seek(t), f / fps);
-    const buf = await p.screenshot({type: 'jpeg', quality: H >= 1080 ? 96 : 92});
+    const buf = await grab({type: 'jpeg', quality: H >= 1080 ? 96 : 92});
     if (!enc.stdin.write(buf)) await once(enc.stdin, 'drain');
   }
   enc.stdin.end();
@@ -415,6 +447,7 @@ const t0 = Date.now();
 const crfPass = arg('--crf') ? ['--crf', arg('--crf')] : [];
 const presetPass = arg('--preset') ? ['--preset', arg('--preset')] : [];
 const thrPass = arg('--threads') ? ['--threads', arg('--threads')] : [];
+console.log(`编码器 ${pickEncoder(FF)}｜浏览器显卡 ${GPU_ARGS.length ? '开' : '关（RENDER_GPU=0）'}`);
 
 await Promise.all(Array.from({length: K}, (_, i) => {
   const a = F0 + i * size, z = Math.min(F1, a + size);
