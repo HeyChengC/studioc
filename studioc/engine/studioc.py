@@ -2,7 +2,7 @@
 """Studio C（studioc）的小工具：建项目、收文件、记状态、写日志、检查格式、更新进度页、存配方。只用 Python 标准库。
 
   python studioc.py new <放项目的文件夹> "<题目>" [--goal film,cover,publish] [--aspect 9:16] [--duration 60] [--platforms douyin,bilibili]
-  python studioc.py add <项目> <文件或文件夹> --kind host|ref|script|audio|other [--note "用户怎么说的"]
+  python studioc.py add <项目> <文件或文件夹> --kind host|ref|script|audio|other [--partial] [--note "用户怎么说的"]
   python studioc.py set <项目> <模块> todo|doing|done|skip|back [--skill 名] [--addons a,b] [--note 说明] [--progress 0.4]
   python studioc.py log <项目> <模块> <skill> [--in 文件 ...] [--out 文件 ...] [--fail] [--note 说明] [--version 1.2.0]
   python studioc.py check <项目> [模块 ...] [--deep]
@@ -14,25 +14,26 @@
   python studioc.py doctor [--fix] [--only 名 ...]
   python studioc.py prefer [<模块> [<skill>] [--addons a,b] | --clear <模块>]
   python studioc.py estimate <项目>
-  python studioc.py format <项目> [--aspect 9:16] [--duration 60] [--platforms douyin,bilibili]
+  python studioc.py format <项目> [--full] [--aspect 9:16] [--duration 60] [--platforms douyin,bilibili]
   python studioc.py version
 
 模块写全名（05-edit）或只写编号（05）都行。check 不写模块，就查已完成的和已经有产出的模块。
 --deep 会用 ffprobe/ffmpeg 查成片的画幅、时长、响度、黑屏。退出码：0 通过，1 有要改的。
 """
-import argparse, datetime, json, os, re, sys, time
+import argparse, datetime, hashlib, json, os, re, sys, time
 
 SPEC = 'studio/1'
-VERSION = '0.9.5'
+VERSION = '0.9.10'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULES = [('01-topic', '选题'), ('02-script', '写稿'), ('03-voice', '配音'), ('04-assets', '素材'),
            ('05-edit', '剪辑出片'), ('06-cover', '封面·标题·标签'), ('07-compliance', '合规审核'), ('08-publish', '待发布')]
 NAMES = dict(MODULES)
 KINDS = ['host', 'ref', 'script', 'audio', 'other']
 GOALS = ['film', 'cover', 'publish']
-PLATFORMS = {'douyin': 30, 'xiaohongshu': 20, 'bilibili': 80, 'channels': 16, 'x': None}
+DEFAULT_PLATFORMS = ('douyin', 'channels', 'bilibili', 'wechat_mp', 'x')
+PLATFORMS = {'wechat_mp': None, 'douyin': 30, 'xiaohongshu': 20, 'bilibili': 80, 'channels': 16, 'x': None}
 PLAT_ALIAS = {'dy': 'douyin', 'xhs': 'xiaohongshu', 'bili': 'bilibili', 'wechat_channels': 'channels',
-              'shipinhao': 'channels', 'twitter': 'x'}
+              'shipinhao': 'channels', 'twitter': 'x', 'mp': 'wechat_mp', 'gongzhonghao': 'wechat_mp'}
 SKILL_ALIASES = {
     'spoken-script': 'script',
     'api-voice': 'voiceapi',
@@ -247,7 +248,7 @@ def cmd_new(parent, title, goal, aspect=None, duration=None, platforms=None):
         if float(duration) <= 0:
             raise SystemExit('duration 必须是正数（秒），时长由内容定时不要传 --duration')
         fmt['duration'] = float(duration)
-    plats = _parse_platforms(platforms) if platforms else None
+    plats = _parse_platforms(platforms) if platforms else (list(DEFAULT_PLATFORMS) if 'publish' in gs else [])
     os.makedirs(parent, exist_ok=True)
     base = '%s_%s' % (datetime.date.today().isoformat(), safe(title))
     proj, n = os.path.join(parent, base), 2
@@ -272,7 +273,9 @@ def cmd_new(parent, title, goal, aspect=None, duration=None, platforms=None):
     return 0
 
 
-def _add(proj, src, kind, note=''):
+def _add(proj, src, kind, note='', partial=False):
+    if partial and kind not in ('audio', 'host'):
+        raise SystemExit('--partial 仅适用于配音或口播片段')
     pj = load(proj)
     if not os.path.exists(src):
         raise SystemExit('找不到：%s' % src)
@@ -285,7 +288,10 @@ def _add(proj, src, kind, note=''):
         dst, n = os.path.join(d, '%s_%d%s' % (stem, n, ext)), n + 1
     _copy(src, dst)
     r = rel(proj, dst)
-    pj['input'].append({'file': r, 'kind': kind, 'note': note, 'at': now()})
+    entry = {'file': r, 'kind': kind, 'note': note, 'at': now()}
+    if partial:
+        entry['x_partial'] = True
+    pj['input'].append(entry)
     save(proj, pj)
     _refresh(proj)
     print(r)
@@ -324,16 +330,26 @@ def _set(proj, m, status, skill=None, addons=None, note=None, progress=None):
         live['progress'] = max(0.0, min(1.0, float(progress)))
     if status != 'doing':
         live.pop('progress', None)
+    if status in ('todo', 'skip'):
+        live.pop('started', None)
+        live.pop('ended', None)
+        if note is None:
+            live.pop('note', None)
+    if status == 'back':
+        live.pop('ended', None)
+        live.pop('started', None)
     if status == 'doing':
-        if old_st in ('back', 'done') or not live.get('started'):
+        if old_st != 'doing' and note is None:
+            live.pop('note', None)
+        if old_st != 'doing' or not live.get('started'):
             live['started'] = t
         live.pop('ended', None)
-    if status == 'done':
+    if status == 'done' and (old_st != 'done' or not live.get('ended')):
         live['ended'] = t
     live['at'] = t
     pj['live'][m] = live
     save(proj, pj)
-    _refresh(proj)
+    _refresh(proj, generate_posters=(m == '04-assets' and status == 'done'))
     return 0
 
 
@@ -368,15 +384,30 @@ def _is_temp_voice(proj):
     return isinstance(w, dict) and isinstance(w.get('x_tts'), dict) and bool(w['x_tts'].get('temp'))
 
 
+def _is_excerpt(entry):
+    if 'x_partial' in entry:
+        return entry['x_partial'] is True
+    # 旧项目只在备注里标明“仅前三段”等范围，不能按音频长短猜测。
+    return bool(re.match(r'^(?:仅含?|只有|只含|只录了)(?:开头|片头|前\s*[\d一二三四五六七八九十两]+\s*(?:段|句|秒))',
+                         str(entry.get('note') or '').strip()))
+
+
+def _partial_voice(proj, words):
+    if words.get('x_partial'):
+        return True
+    lines = words.get('lines')
+    return isinstance(lines, list) and len(lines) < len(_script_ids(proj) or [])
+
+
 def _voice_dur(proj):
     w = rj(P(proj, '03-voice', 'words.json'))
     if isinstance(w, dict) and isinstance(w.get('duration'), (int, float)) and w['duration'] > 0:
-        return float(w['duration'])
+        return None if _partial_voice(proj, w) else float(w['duration'])
     return None
 
 
 def _project_platforms(pj):
-    if isinstance(pj.get('platforms'), list):
+    if isinstance(pj.get('platforms'), list) and pj['platforms']:
         return [PLAT_ALIAS.get(str(p).strip().lower(), str(p).strip().lower()) for p in pj['platforms'] if str(p).strip()]
     rec = (pj.get('recipe') or {}).get('08-publish')
     if isinstance(rec, list):
@@ -385,7 +416,7 @@ def _project_platforms(pj):
             return ps
     if isinstance(rec, dict) and isinstance(rec.get('platforms'), list):
         return [PLAT_ALIAS.get(str(p).strip().lower(), str(p).strip().lower()) for p in rec['platforms'] if str(p).strip()]
-    return []
+    return list(DEFAULT_PLATFORMS) if 'publish' in (pj.get('goal') or []) else []
 
 
 def _exists(proj, f, what, E):
@@ -471,6 +502,8 @@ def c_voice(proj, E, W, deep):
     w = rj(P(proj, '03-voice', 'words.json'))
     if not _spec(w, '03-voice/words.json', E):
         return
+    if w.get('x_partial'):
+        E.append('当前为片段配音，请补齐全稿配音后再确认完成')
     if not w.get('audio') and not w.get('video'):
         E.append('words.json 要写 audio 或 video')
     for k in ('audio', 'video'):
@@ -544,7 +577,7 @@ def c_assets(proj, E, W, deep):
             E.append('素材 %s 的 kind 要是 image / video / audio' % iid)
         if not it.get('src_url'):
             E.append('素材 %s 缺出处 src_url（自己做的写 self，AI 生成的写 generated）' % iid)
-        if not it.get('license') or it.get('license') == 'unknown':
+        if not it.get('x_unused') and str(it.get('license') or '').strip().lower() in ('', 'unknown'):
             unk.append(str(iid))
         if script_ids and isinstance(it.get('for'), list):
             bad_for = [x for x in it['for'] if x not in script_ids]
@@ -787,7 +820,7 @@ def c_publish(proj, E, W, deep):
     if not isinstance(iss, dict) or iss.get('stage') != 'final':
         E.append('发布前还没做 07 最终检查（issues.json 的 stage 要是 final）')
     d = P(proj, '08-publish')
-    fs = sorted(f for f in os.listdir(d) if f.endswith('.json')) if os.path.isdir(d) else []
+    fs = sorted(f for f in os.listdir(d) if f.endswith('.json') and f != 'vertical.json') if os.path.isdir(d) else []
     if not fs:
         E.append('08-publish 里没有平台文件')
         return
@@ -802,8 +835,10 @@ def c_publish(proj, E, W, deep):
             _exists(proj, o.get('video'), '%s 的 video' % f, E)
         if o.get('cover'):
             _exists(proj, o.get('cover'), '%s 的 cover' % f, E)
+        for ratio, path in (o.get('x_covers') or {}).items():
+            _exists(proj, path, '%s 的 %s 封面' % (f, ratio), E)
         if o.get('status') not in ('filled', 'ready', 'published'):
-            E.append('%s 的 status 要是 filled、ready 或 published' % f)
+            E.append('%s 未完成（%s） %s' % (f, o.get('status'), '、'.join(o.get('x_todo') or [])))
         if o.get('status') == 'published' and not o.get('url'):
             W.append('%s 标了 published 但还没回填 url' % f)
         if o.get('status') in ('filled', 'ready') and o.get('x_todo'):
@@ -843,6 +878,22 @@ def cmd_check(proj, mods, deep=False):
 
 # ---------- 进度页 ----------
 PROGRESS_TPL_RE = re.compile(r'<!--\s*studioc-progress:([^>]+?)-->')
+# 旧版模板标记会重复。按原版内容升级，保留项目定制的审片页。
+_PROGRESS_V3_ORIGINALS = {
+    '74c86242722fb97f093adbcbc73ec9bb5a794cc6dcdc8339539be2f0190d2fbf',
+    '000a9eb875f64c2a78a9a2559d9c956492ee9da5c8fd8d004304a1da94cb3ced',
+    '24f567b7b7c7ed048a06896fc71ca0ea2a86cf91013fee6fbb7d9f82267ee345',
+    '53ff8597288d6ca01d2344c2ad6c509294b4e8f6f142906b5394d26c6f28930d',
+    '9c14166d88b89d15d6747493534b491149f076bf16f792008feff35f2f8c9919',
+    '72b57e846d4b55024c935ce4031ae01e32cfc7cc81517452853d827daac8c6ac',
+    '7948256b9cbf56e425aabccdd218df8478ea442955621c13a7393e4c91f09cb3',
+    '44192ee368050b90e93c3cbc63f3353d70d38aa1046d0155fec9381916a3ea38',
+    '1737261a3e398cd26ee5f99677b3d3f505eb99e979035f729b2b3f415f46de49',
+    'ee432a2557f1a1c6839778b9ae2f5a67d8b5c200d0f6e8007b67550c5ec760c6',
+    'd604d20b55659707f0c02f32fd0d46ecbec52fabc23de382c33a1e69cd5df9d4',
+    '8b3f042f37d83f62193a1ee10a79db6a6ab88d02243991689caa7c80a6cd5716',
+    'b3913d0ded5cb3c83ee7bcea3aab48d86994c00b6dac062a489357f9c3dae884',
+}
 _MOD_DOING = {
     '01-topic': ('敲定选题方向', '正在帮你定选题方向'),
     '02-script': ('打磨口播稿', '正在帮你写口播稿'),
@@ -877,6 +928,11 @@ def _sync_progress_html(proj, force=False):
         elif m_dst:
             dst_ver = m_dst.group(1).strip()
             need = bool(tpl_ver and dst_ver != tpl_ver)
+            if need and dst_ver in ('v3.0.0-liquid-glass', 'v3.0.1-liquid-glass', 'v3.0.2-liquid-glass', 'v3.0.3-liquid-glass',
+                                    'v3.0.4-liquid-glass', 'v3.0.5-liquid-glass', 'v3.0.6-liquid-glass',
+                                    'v3.0.7-liquid-glass', 'v3.0.8-liquid-glass', 'v3.0.9-liquid-glass',
+                                    'v3.0.10-liquid-glass'):
+                need = hashlib.sha256(dst_txt.encode('utf-8')).hexdigest() in _PROGRESS_V3_ORIGINALS
         else:
             need = False
     if need:
@@ -1018,13 +1074,47 @@ def _art_voice(proj):
         'audio': _existing_rel(proj, w.get('audio')),
         'video': _existing_rel(proj, w.get('video')),
         'duration': round(float(dur), 2) if isinstance(dur, (int, float)) and dur > 0 else None,
+        'partial': _partial_voice(proj, w),
         'is_temp': bool(tts.get('temp')),
         'engine': tts.get('engine') if isinstance(tts.get('engine'), str) else None,
         'lufs': round(float(lufs), 1) if isinstance(lufs, (int, float)) else None,
     }
 
 
-def _art_assets(proj):
+def _video_poster(proj, video, generate):
+    """缓存等比缩略帧。浏览素材时无需同时加载所有视频。"""
+    source = P(proj, video)
+    try:
+        stat = os.stat(source)
+        key = "%s:%s:%s" % (video, stat.st_size, stat.st_mtime_ns)
+        name = hashlib.sha256(key.encode("utf-8")).hexdigest()[:24] + ".jpg"
+        poster = P(proj, "04-assets", "work", "previews", name)
+        if os.path.isfile(poster) and os.path.getsize(poster):
+            return rel(proj, poster)
+        if not generate or not _which("ffmpeg"):
+            return None
+        os.makedirs(os.path.dirname(poster), exist_ok=True)
+        temp = poster + ".tmp.jpg"
+        try:
+            code, message = _out([
+                "ffmpeg", "-nostdin", "-v", "error", "-y", "-threads", "2", "-i", source,
+                "-an", "-vf", "scale=720:720:force_original_aspect_ratio=decrease,thumbnail=20",
+                "-frames:v", "1", "-q:v", "3", temp,
+            ], timeout=12)
+            if code or not os.path.isfile(temp) or not os.path.getsize(temp):
+                print("视频缩略帧生成失败，使用原视频预览：%s %s" % (video, message.strip()[-120:]), file=sys.stderr)
+                return None
+            os.replace(temp, poster)
+        finally:
+            if os.path.exists(temp):
+                os.remove(temp)
+        return rel(proj, poster)
+    except OSError as exc:
+        print("视频缩略帧不可用：%s %s" % (video, exc), file=sys.stderr)
+        return None
+
+
+def _art_assets(proj, generate_posters=False):
     s = _rj_dict(P(proj, '04-assets', 'sources.json'))
     if not s or not isinstance(s.get('items'), list):
         return None
@@ -1048,7 +1138,8 @@ def _art_assets(proj):
         if kind == 'image':
             images.append({'id': iid, 'file': rf, 'note': note, 'license': lic_out})
         elif kind == 'video':
-            videos.append({'id': iid, 'file': rf, 'note': note, 'license': lic_out})
+            poster = _video_poster(proj, rf, generate_posters)
+            videos.append({'id': iid, 'file': rf, 'note': note, 'license': lic_out, 'poster': poster})
         elif kind == 'audio':
             low_id = iid.lower()
             low_rf = rf.lower()
@@ -1110,6 +1201,7 @@ def _art_edit(proj):
         return None
     return {
         'film': film,
+        'film_bytes': os.path.getsize(P(proj, film)) if film else None,
         'preview_video': preview_video,
         'review_sheet': review_sheet,
         'shots_count': shots_count,
@@ -1120,7 +1212,8 @@ def _art_edit(proj):
 def _art_cover(proj):
     m = _rj_dict(P(proj, '06-cover', 'meta.json'))
     sheet = _existing_rel(proj, '06-cover/work/sheet.jpg')
-    if not m and not sheet:
+    drafts = _rj_dict(P(proj, '06-cover', 'work', 'for-review.json')) or {}
+    if not m and not sheet and not drafts:
         return None
     m = m or {}
     covers = []
@@ -1158,14 +1251,41 @@ def _art_cover(proj):
         'tags': tags,
         'chosen': chosen,
         'per_platform': per_platform,
+        'drafts': {key: {field: item[field] for field in ('platform', 'title', 'short_title', 'desc', 'tags', 'text', 'x_separate_desc',
+                                                                               'zone', 'source', 'mark', 'author', 'summary')
+                         if field in item}
+                   for key, item in drafts.items() if isinstance(item, dict)},
     }
 
 
 def _art_compliance(proj):
-    c = _rj_dict(P(proj, '07-compliance', 'issues.json'))
-    if not c:
+    folder = P(proj, '07-compliance')
+    c = _rj_dict(os.path.join(folder, 'issues.json')) or {}
+    report = (_read_text(os.path.join(folder, 'report.md')) or '').strip()
+    scan = _rj_dict(os.path.join(folder, 'work', 'candidates.json')) or {}
+    stage = c.get('stage') or scan.get('stage')
+    if not (c or report or scan):
         return None
-    raw_items = [it for it in (c.get('items') if isinstance(c.get('items'), list) else []) if isinstance(it, dict)]
+
+    # 初筛只用来定位抽帧。风险等级和结论取自复核后的 issues 和报告。
+    frames = []
+    if stage == 'final':
+        directory = '07-compliance/work/frames'
+        index = _rj_dict(P(proj, directory, 'index.json')) or {}
+        candidates = scan.get('items') if scan.get('stage') == stage else None
+        marked = {it['ref'] for it in (candidates if isinstance(candidates, list) else [])
+                  if isinstance(it, dict) and isinstance(it.get('ref'), str)
+                  and it.get('kind') in ('疑似二维码', '画面二维码')}
+        for frame in index['frames'] if isinstance(index.get('frames'), list) else []:
+            name = frame.get('file') if isinstance(frame, dict) else None
+            if not isinstance(name, str) or os.path.basename(name) != name or not name.lower().endswith(IMG):
+                continue
+            path = _existing_rel(proj, directory + '/' + name)
+            if path:
+                frames.append({'src': path, 't': frame.get('t'), 'kind': frame.get('kind'), 'marked': path in marked})
+
+    raw_items = c.get('items')
+    raw_items = [it for it in raw_items if isinstance(it, dict)] if isinstance(raw_items, list) else []
     rank = {'block': 0, 'warn': 1, 'info': 2}
     ordered = sorted(raw_items, key=lambda it: rank.get(it.get('level'), 3))
     items = [{
@@ -1175,10 +1295,15 @@ def _art_compliance(proj):
         'why': it.get('why'),
         'fix': it.get('fix'),
         'back_to': it.get('back_to'),
-    } for it in ordered[:30]]
+        'ref': it.get('ref'), 'kind': it.get('x_kind'), 'basis': it.get('x_basis'), 'at': it.get('x_at'),
+    } for it in ordered]
     return {
-        'stage': c.get('stage'),
-        'ai_declare': bool(c.get('x_ai_declare')),
+        'stage': stage,
+        'recorded': (c.get('stage') in ('script', 'final') and isinstance(c.get('items'), list)
+                     and len(raw_items) == len(c['items']) and all(it.get('level') in rank for it in raw_items)),
+        'report': report,
+        'frames': frames,
+        'ai_declare': c.get('x_ai_declare') if isinstance(c.get('x_ai_declare'), bool) else None,
         'block_count': sum(1 for it in raw_items if it.get('level') == 'block'),
         'warn_count': sum(1 for it in raw_items if it.get('level') == 'warn'),
         'info_count': sum(1 for it in raw_items if it.get('level') == 'info'),
@@ -1191,25 +1316,34 @@ def _art_publish(proj):
     out = []
     if os.path.isdir(d):
         for f in sorted(os.listdir(d)):
-            if not f.endswith('.json'):
+            if not f.endswith('.json') or f == 'vertical.json':
                 continue
             o = _rj_dict(os.path.join(d, f))
-            if o:
+            if o and o.get('platform') != '通用竖屏稿':
                 out.append({
                     'platform': o.get('platform') or os.path.splitext(f)[0],
                     'status': o.get('status'),
                     'url': o.get('url'),
                     'title': o.get('title'),
+                    'desc': o.get('desc'),
+                    'ai_declare': o.get('x_ai') if isinstance(o.get('x_ai'), bool) else None,
+                    'x_separate_desc': o.get('x_separate_desc'),
+                    'short_title': o.get('short_title'),
+                    **{key: o[key] for key in ('zone', 'source', 'mark', 'author', 'summary') if o.get(key)},
+                    'covers': o.get('x_covers'),
+                    'todo': o.get('x_todo'),
+                    'note': o.get('x_note'),
+                    'tags': o.get('tags'),
                 })
     return out
 
 
-def _collect_artifacts(proj):
+def _collect_artifacts(proj, generate_posters=False):
     parsers = (
         ('topic', _art_topic, None),
         ('script', _art_script, None),
         ('voice', _art_voice, None),
-        ('assets', _art_assets, None),
+        ('assets', lambda folder: _art_assets(folder, generate_posters), None),
         ('edit', _art_edit, None),
         ('cover', _art_cover, None),
         ('compliance', _art_compliance, None),
@@ -1224,6 +1358,19 @@ def _collect_artifacts(proj):
     return out
 
 
+def _pending_output(proj, module, artifacts):
+    """校正看板中的交付状态，保留项目里人工登记的状态。"""
+    if module == '03-voice' and (artifacts.get('voice') or {}).get('partial'):
+        return '配音待补齐', '当前音频只覆盖部分稿件，请补齐剩余配音'
+    if module == '05-edit':
+        edit = artifacts.get('edit') or {}
+        if not edit.get('film'):
+            return '待生成成片', '剪辑已标记完成，尚未找到成片文件'
+        if (edit.get('review') or {}).get('pass') is not True and not _is_prebuilt_film(proj):
+            return '审片待处理', '请核对审片意见，确认通过后再交片'
+    return None
+
+
 def _build_summary(pj, mods, open_qs, artifacts):
     act = [m for m in mods if m.get('status') != 'skip']
     total = len(act)
@@ -1233,25 +1380,22 @@ def _build_summary(pj, mods, open_qs, artifacts):
     todo_mods = [m for m in act if m.get('status') == 'todo']
     doing = len(doing_mods)
     back = len(back_mods)
-    if total == 0:
-        percent = 100
-    else:
-        score = 0.0
-        for m in act:
-            st = m.get('status')
-            if st == 'done':
-                score += 1.0
-            elif st == 'doing':
-                p = m.get('progress')
-                p = float(p) if isinstance(p, (int, float)) and p > 0 else 0.35
-                score += min(0.95, max(0.08, p))
-        percent = max(0, min(100, int(round(score / total * 100))))
+    # 每个实际参与的步骤权重相同。并行任务只累计已上报的进度。
+    score = float(done)
+    for stage in doing_mods:
+        progress = stage.get('progress')
+        if isinstance(progress, (int, float)):
+            score += max(0.0, min(1.0, progress))
+    percent = int(score / total * 100 + 0.5) if total else 0
+    if done < total:
+        percent = min(99, percent)
 
     voice_art = artifacts.get('voice') or {}
     script_art = artifacts.get('script') or {}
     fmt_dur = (pj.get('format') or {}).get('duration')
-    if isinstance(voice_art.get('duration'), (int, float)) and voice_art['duration'] > 0:
-        duration_sec = round(float(voice_art['duration']), 1)
+    voice_duration = None if voice_art.get('partial') else voice_art.get('duration')
+    if isinstance(voice_duration, (int, float)) and voice_duration > 0:
+        duration_sec = round(float(voice_duration), 1)
     elif isinstance(script_art.get('est_sec'), (int, float)) and script_art['est_sec'] > 0:
         duration_sec = round(float(script_art['est_sec']), 1)
     elif isinstance(fmt_dur, (int, float)) and fmt_dur > 0:
@@ -1267,9 +1411,14 @@ def _build_summary(pj, mods, open_qs, artifacts):
     cover_unchosen = bool(has_cover and not cover_art.get('chosen'))
     has_film = bool((artifacts.get('edit') or {}).get('film'))
 
+    pending = next((m for m in act if m.get('pending_reason')), None)
     needs_action = False
     action_text = ''
-    if open_qs:
+    attention_module = None
+    if not act:
+        stage_label = '未选择步骤'
+        headline = '当前项目已跳过全部步骤'
+    elif open_qs:
         stage_label = '等你拍板'
         if len(open_qs) == 1:
             headline = '有个小问题等你拍板，确认后马上继续'
@@ -1277,6 +1426,11 @@ def _build_summary(pj, mods, open_qs, artifacts):
             headline = '有 %d 个小问题等你拍板，确认后马上继续' % len(open_qs)
         needs_action = True
         action_text = '请看下方待确认的问题，直接回复你的想法就行'
+    elif pending:
+        attention_module = pending['id']
+        stage_label = pending['pending_reason']
+        headline = action_text = pending['note']
+        needs_action = True
     elif back_mods:
         stage_label = '打磨修改中'
         headline = '正在按意见重新打磨「%s」' % back_mods[0]['name']
@@ -1285,12 +1439,13 @@ def _build_summary(pj, mods, open_qs, artifacts):
             stage_label, verb = _MOD_DOING.get(doing_mods[0]['id'], (doing_mods[0]['name'], '正在推进' + doing_mods[0]['name']))
             headline = '%s，进展会自动同步到这里' % verb
         else:
-            names = '和'.join(m['name'] for m in doing_mods[:2])
+            names = '和'.join(m['name'] for m in doing_mods) if doing == 2 else '%d 个步骤' % doing
             stage_label = '%s同步进行' % names
-            headline = '正在同步推进%s，进展会自动更新' % names
+            headline = '%s，进展会自动更新' % stage_label
     elif total > 0 and done == total:
         if block_count > 0:
             stage_label = '发前待确认'
+            attention_module = '07-compliance'
             if has_film and has_cover:
                 headline = '成片和封面已就绪，发前还有 %d 项需处理' % block_count
             elif has_film:
@@ -1306,14 +1461,21 @@ def _build_summary(pj, mods, open_qs, artifacts):
                 action_text = '请先处理发前体检的 %d 项必改内容，再挑一版喜欢的封面' % block_count
             else:
                 action_text = '请查看发前体检中的 %d 项必改内容，处理完即可放心发布' % block_count
+        elif is_temp_voice and 'film' in (pj.get('goal') or []):
+            stage_label = '待更换试听配音'
+            attention_module = '03-voice'
+            headline = '样片使用了试听配音，正式交片前请更换'
+            needs_action = True
+            action_text = '确认样片后换正式配音，再检查成片'
         elif cover_unchosen:
             stage_label = '等你挑封面'
-            headline = '视频和封面都做好了，挑一版封面就能收尾'
+            attention_module = '06-cover'
+            headline = '封面方案已准备好，请挑选一版'
             needs_action = True
             action_text = '看看封面和标题方案，告诉我你最喜欢哪一版'
         else:
             stage_label = '全部完成'
-            headline = '全部制作完成，可以随时查看成片和文案'
+            headline = '全部制作完成，可以查看成片和文案' if has_film else '所选步骤已完成，可以查看产出'
     elif done == 0:
         stage_label = '准备开工'
         headline = '项目已建好，准备开始第一步'
@@ -1323,9 +1485,13 @@ def _build_summary(pj, mods, open_qs, artifacts):
         headline = ('已完成 %d/%d 步，接下来准备%s' % (done, total, nxt['name'])) if nxt else ('已完成 %d/%d 步' % (done, total))
         if block_count > 0:
             needs_action = True
+            attention_module = '07-compliance'
+            stage_label = '发前待确认'
             action_text = '发前体检发现 %d 项需处理，建议先看一眼再继续' % block_count
         elif cover_unchosen:
             needs_action = True
+            attention_module = '06-cover'
+            stage_label = '等你挑封面'
             action_text = '封面方案已出，可以顺手挑一版喜欢的封面和标题'
 
     return {
@@ -1338,6 +1504,7 @@ def _build_summary(pj, mods, open_qs, artifacts):
         'headline': headline,
         'needs_action': needs_action,
         'action_text': action_text,
+        'attention_module': attention_module,
         'duration_sec': duration_sec,
     }
 
@@ -1380,7 +1547,7 @@ def _preview(proj, k, status):
     return None
 
 
-def _refresh(proj):
+def _refresh(proj, generate_posters=False):
     pj = load(proj)
     logs = []
     lp = P(proj, 'log.jsonl')
@@ -1405,16 +1572,31 @@ def _refresh(proj):
             live = {}
         d = P(proj, k)
         outs = sorted(rel(proj, os.path.join(d, f)) for f in os.listdir(d)
-                      if os.path.isfile(os.path.join(d, f))) if os.path.isdir(d) else []
+                      if os.path.isfile(os.path.join(d, f)) and (k != '08-publish' or f != 'vertical.json')) if os.path.isdir(d) else []
         mods.append({'id': k, 'name': name, 'status': st,
                      'skill': r.get('main') if isinstance(r, dict) else r,
                      'addons': r.get('addons', []) if isinstance(r, dict) else [],
                      'progress': live.get('progress'), 'note': live.get('note'),
                      'started': live.get('started'), 'ended': live.get('ended'),
                      'outputs': outs[:12], 'preview': _preview(proj, k, st)})
-    artifacts = _collect_artifacts(proj)
+    artifacts = _collect_artifacts(proj, generate_posters)
+    if not artifacts.get('voice') and pj['status'].get('03-voice') in ('doing', 'back', 'done'):
+        clips = [item for item in pj['input'] if isinstance(item, dict)
+                 and item.get('kind') == 'audio' and _is_excerpt(item)]
+        if len(clips) == 1:
+            audio = _existing_rel(proj, clips[0].get('file'))
+            if audio and audio.lower().endswith(MEDIA_EXT):
+                artifacts['voice'] = {'audio': audio, 'partial': True, 'duration': None}
+    for stage in mods:
+        if stage['status'] != 'done':
+            continue
+        pending = _pending_output(proj, stage['id'], artifacts)
+        if pending:
+            stage.update(status='back', pending_reason=pending[0], note=pending[1],
+                         progress=None, started=None, ended=None)
     summary = _build_summary(pj, mods, open_qs, artifacts)
     data = {'spec': SPEC, 'id': pj.get('id'), 'title': pj.get('title'), 'updated': now(),
+            'created': pj.get('created'),
             'goal': pj.get('goal'), 'format': pj.get('format'), 'platforms': _project_platforms(pj),
             'input': pj.get('input'), 'summary': summary, 'modules': mods, 'artifacts': artifacts,
             'questions': open_qs,
@@ -1462,10 +1644,58 @@ def cmd_log(proj, *a, **k):
         return _log(proj, *a, **k)
 
 
+def record_publish(proj, record):
+    """平台写回和看板刷新共用项目锁。较晚结束的上传不能覆盖已确认的发布。"""
+    platform = record['platform']
+    if platform not in PLATFORMS:
+        raise ValueError('未知平台 ' + platform)
+    path = P(proj, '08-publish', platform + '.json')
+    with locked(proj):
+        previous = _rj_dict(path) or {}
+        if previous.get('status') != 'published':
+            wj(path, record)
+        _refresh(proj)
+
+
+def cmd_published(proj, platforms):
+    """记录用户已经完成的发布，保留封面、文案和已有公开链接。"""
+    ids = _parse_platforms(platforms)
+    if not ids:
+        raise SystemExit('请指定已发布的平台')
+    with locked(proj):
+        pj = load(proj)
+        records = {}
+        for platform in ids:
+            path = P(proj, '08-publish', platform + '.json')
+            row = _rj_dict(path)
+            if not row or row.get('platform') != platform:
+                raise SystemExit('缺少对应的平台记录 ' + platform)
+            records[path] = row
+        stamp = now()
+        for path, row in records.items():
+            if row.get('status') != 'published':
+                row.pop('x_error', None)
+                row.update(status='published', x_confirmed_at=stamp, x_confirmed_by='user',
+                           x_note='', x_todo=[])
+                wj(path, row)
+        results = _art_publish(proj)
+        published = {row['platform'] for row in results if row['status'] == 'published'}
+        targets = set(_project_platforms(pj)) - {'xiaohongshu'}
+        names = {'douyin': '抖音', 'channels': '微信视频号', 'bilibili': 'B 站',
+                 'wechat_mp': '微信公众号', 'x': 'X', 'xiaohongshu': '小红书'}
+        note = '、'.join(names[key] for key in names if key in published) + ' 已发布'
+        live = pj.setdefault('live', {}).setdefault('08-publish', {})
+        if targets and targets <= published and pj['status'].get('08-publish') != 'skip':
+            return _set(proj, '08-publish', 'done', note=note)
+        live.update(at=stamp, note=note)
+        save(proj, pj)
+        return _refresh(proj)
+
+
 def cmd_progress(proj):
     with locked(proj):
         _sync_progress_html(proj)
-        return _refresh(proj)
+        return _refresh(proj, generate_posters=True)
 
 
 def _launch(target, is_url=False):
@@ -1549,7 +1779,7 @@ def cmd_open(proj, serve=False, no_browser=False):
     from pathlib import Path
     with locked(proj):
         _sync_progress_html(proj)
-        _refresh(proj)
+        _refresh(proj, generate_posters=True)
     path = os.path.abspath(P(proj, 'progress.html'))
     url = None
     if serve:
@@ -2006,15 +2236,17 @@ def _count_chars(text):
 
 def estimate(proj):
     """按已有的东西估这条片多长。返回 (秒数或 None, 依据)。
-    顺序：已经有配音 → 真人口播 / 音频原件 → 整理好的稿子 → 稿子原件。都没有就估不了。"""
+    完整配音、完整口播与音频、全稿、已有成片、项目目标依次优先。"""
     pj = load(proj)
-    w = rj(P(proj, '03-voice', 'words.json'))
-    if isinstance(w, dict) and isinstance(w.get('duration'), (int, float)) and w['duration'] > 0:
-        return round(float(w['duration']), 1), '03-voice/words.json 的配音时长'
+    voice_duration = _voice_dur(proj)
+    if voice_duration:
+        return round(voice_duration, 1), '03-voice/words.json 的配音时长'
     for kind in ('host', 'audio'):
         ds = []
         for it in pj['input']:
-            if it.get('kind') == kind and str(it.get('file', '')).lower().endswith(MEDIA_EXT):
+            if not isinstance(it, dict) or it.get('kind') != kind or _is_excerpt(it):
+                continue
+            if str(it.get('file', '')).lower().endswith(MEDIA_EXT):
                 d = _media_dur(P(proj, it['file']))
                 if d:
                     ds.append(d)
@@ -2040,7 +2272,10 @@ def estimate(proj):
     ds = [d for d in ds if d]
     if ds:
         return round(sum(ds), 1), '已有视频原件时长（%d 个文件）' % len(ds)
-    return None, '没有稿子、口播或音频，估不了'
+    target = pj['format'].get('duration')
+    if isinstance(target, (int, float)) and target > 0:
+        return round(target, 1), '项目目标时长'
+    return None, '缺少完整的稿子、口播或音频，暂时估不了全片时长'
 
 
 def cmd_estimate(proj):
@@ -2053,7 +2288,7 @@ def cmd_estimate(proj):
     return 0
 
 
-def cmd_format(proj, aspect=None, duration=None, platforms=None):
+def cmd_format(proj, aspect=None, duration=None, platforms=None, full=False):
     with locked(proj):
         pj = load(proj)
         if aspect:
@@ -2069,9 +2304,18 @@ def cmd_format(proj, aspect=None, duration=None, platforms=None):
                 pj['platforms'] = ps
             else:
                 pj.pop('platforms', None)
+        if full:
+            pj['goal'] = list(GOALS)
+            # 接手旧视频时仅恢复跳过的收尾步骤，保留已完成的工作和原有配方。
+            for module in ('06-cover', '07-compliance', '08-publish'):
+                if pj['status'].get(module) in (None, 'skip'):
+                    pj['status'][module] = 'todo'
+                    pj['live'][module] = {'at': now()}
         save(proj, pj)
         _refresh(proj)
     out = dict(pj['format'])
+    if full:
+        out['goal'] = pj['goal']
     if pj.get('platforms'):
         out['platforms'] = pj['platforms']
     print(json.dumps(out, ensure_ascii=False))
@@ -2086,16 +2330,20 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog='studioc.py', description='Studio C 的小工具')
     sp = ap.add_subparsers(dest='cmd')
     p = sp.add_parser('new'); p.add_argument('parent'); p.add_argument('title')
-    p.add_argument('--goal', default='film,cover,publish'); p.add_argument('--aspect'); p.add_argument('--duration', type=float)
+    p.add_argument('--goal', default=','.join(GOALS)); p.add_argument('--aspect'); p.add_argument('--duration', type=float)
     p.add_argument('--platforms')
     p = sp.add_parser('add'); p.add_argument('proj'); p.add_argument('src')
     p.add_argument('--kind', required=True, choices=KINDS); p.add_argument('--note', default='')
+    p.add_argument('--partial', action='store_true', help='配音或口播片段，仅供预览，不计入全片时长')
     p = sp.add_parser('set'); p.add_argument('proj'); p.add_argument('module'); p.add_argument('status', choices=STATUS)
     p.add_argument('--skill'); p.add_argument('--addons'); p.add_argument('--note'); p.add_argument('--progress', type=float)
     p = sp.add_parser('log'); p.add_argument('proj'); p.add_argument('module'); p.add_argument('skill')
     p.add_argument('--in', dest='ins', nargs='*', default=[]); p.add_argument('--out', dest='outs', nargs='*', default=[])
     p.add_argument('--fail', action='store_true'); p.add_argument('--note', default=''); p.add_argument('--version')
     p = sp.add_parser('check'); p.add_argument('proj'); p.add_argument('modules', nargs='*'); p.add_argument('--deep', action='store_true')
+    p = sp.add_parser('published', help='同步已确认的发布结果到工作台')
+    p.add_argument('proj')
+    p.add_argument('--platforms', required=True)
     p = sp.add_parser('progress'); p.add_argument('proj')
     p = sp.add_parser('open'); p.add_argument('proj'); p.add_argument('--serve', action='store_true', help='起本机小服务器，给 http://127.0.0.1 链接（对话界面点不开 file:// 时用）'); p.add_argument('--no-browser', action='store_true', help='只给链接，不弹浏览器')
     p = sp.add_parser('recipe'); p.add_argument('proj'); p.add_argument('name')
@@ -2108,18 +2356,21 @@ def main(argv=None):
     p = sp.add_parser('estimate'); p.add_argument('proj')
     p = sp.add_parser('format'); p.add_argument('proj'); p.add_argument('--aspect'); p.add_argument('--duration', type=float)
     p.add_argument('--platforms')
+    p.add_argument('--full', action='store_true', help='接手视频时补开封面、体检和待发布步骤')
     sp.add_parser('version')
     a = ap.parse_args(argv)
     if a.cmd == 'new':
         return cmd_new(a.parent, a.title, a.goal, a.aspect, a.duration, a.platforms)
     if a.cmd == 'add':
-        return cmd_add(a.proj, a.src, a.kind, a.note)
+        return cmd_add(a.proj, a.src, a.kind, a.note, partial=a.partial)
     if a.cmd == 'set':
         return cmd_set(a.proj, a.module, a.status, a.skill, a.addons, a.note, a.progress)
     if a.cmd == 'log':
         return cmd_log(a.proj, a.module, a.skill, a.ins, a.outs, not a.fail, a.note, a.version)
     if a.cmd == 'check':
         return cmd_check(a.proj, a.modules, a.deep)
+    if a.cmd == 'published':
+        return cmd_published(a.proj, a.platforms)
     if a.cmd == 'progress':
         return cmd_progress(a.proj)
     if a.cmd == 'open':
@@ -2137,7 +2388,7 @@ def main(argv=None):
     if a.cmd == 'estimate':
         return cmd_estimate(a.proj)
     if a.cmd == 'format':
-        return cmd_format(a.proj, a.aspect, a.duration, a.platforms)
+        return cmd_format(a.proj, a.aspect, a.duration, a.platforms, full=a.full)
     if a.cmd == 'version':
         print(VERSION)
         return 0

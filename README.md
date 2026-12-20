@@ -5,7 +5,7 @@
 <p>把做一条视频拆成 8 道工序的 Agent Skill。<br>选题、写稿、配音、找素材、剪辑、封面、合规检查，最后把各平台的发布页填好，发布键留给你自己点。</p>
 
 <p>
-  <a href="studioc/CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.5-C2410C?style=flat-square" alt="Version 0.9.5"></a>
+  <a href="studioc/CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.9.10-C2410C?style=flat-square" alt="Version 0.9.10"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-26427A?style=flat-square" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/skills-15-15803D?style=flat-square" alt="15 skills">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6B7280?style=flat-square" alt="MIT License"></a>
@@ -19,7 +19,7 @@
   <a href="#实时进度页">进度页</a> ·
   <a href="#8-道工序">8 道工序</a> ·
   <a href="#剪辑风格">剪辑风格</a> ·
-  <a href="#五个平台">五个平台</a> ·
+  <a href="#发布平台">发布平台</a> ·
   <a href="#安装">安装</a> ·
   <a href="#命令">命令</a> ·
   <a href="SPEC.md">文件格式</a>
@@ -48,7 +48,7 @@ Studio C 的做法是把流程切成 8 个模块，每个模块只读写自己�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/progress-dark.jpg">
-  <img src="docs/assets/progress-light.jpg" alt="Studio C 进度页：成片就绪，五个平台的发布清单" width="100%">
+  <img src="docs/assets/progress-light.jpg" alt="Studio C 进度页：成片就绪，各平台的发布清单" width="100%">
 </picture>
 
 每个项目都会生成一个 `progress.html`，双击就能在浏览器里打开，不用起服务。做的过程中它几秒刷新一次，能看到现在到哪一步、每步花了多久、剪辑渲染到第几镜。做完以后可以直接在页面里看成片、听配音、对比几版封面，各平台的标题和简介点一下就能复制。浅色和深色都有，手机上也能看。
@@ -70,7 +70,7 @@ Studio C 的做法是把流程切成 8 个模块，每个模块只读写自己�
 | 05 剪辑 | 先写分镜表，再交给风格 skill 出片，最后统一审片；音效可以从 Freesound 挑 CC0 实录 | [`wallstreet`](studioc/modules/05-edit/wallstreet/SKILL.md) [`sound`](studioc/modules/05-edit/addons/sound/SKILL.md) | `shots.md`、`film.mp4`、`review.json` |
 | 06 封面 | 从成片抽帧做封面（本地跑，不花钱），或者用生图接口做动作感封面；按平台校验标题和标签长度 | [`cover`](studioc/modules/06-cover/cover/SKILL.md) [`coverai`](studioc/modules/06-cover/coverai/SKILL.md) | `cover_*.png`、`meta.json` |
 | 07 合规 | 稿子写完查一次，发布前再查一次：37 条法规和平台规则，抽帧做 OCR，拦临时配音和不能商用的配乐 | [`check`](studioc/modules/07-compliance/check/SKILL.md) | `issues.json`、`report.md` |
-| 08 待发布 | 抖音、B 站、视频号自动填到发布前并回读核对；小红书和 X 把文案备好交给你 | [`publish`](studioc/modules/08-publish/publish/SKILL.md) | `<平台>.json` |
+| 08 待发布 | 抖音、B 站、视频号、X 在专用浏览器预填，公众号手动交接，小红书备好文案 | [`publish`](studioc/modules/08-publish/publish/SKILL.md) | `<平台>.json` |
 
 默认顺序是 `01 → 02 → 07（先查稿子）→ 03 和 04 同时做 → 05 → 06 → 07（发布前）→ 08`。
 
@@ -131,17 +131,18 @@ Studio C 的做法是把流程切成 8 个模块，每个模块只读写自己�
 
 ---
 
-## 五个平台
+## 发布平台
 
 | 平台 | 标题上限 | 做法 |
 | :--- | :---: | :--- |
 | 抖音 | 30 字 | 自动填：传视频、标题简介话题、横竖两张封面、AI 声明，每项填完读回来核对并截图 |
 | B 站 | 80 字 | 自动填：支持分区和转载来源，配乐署名自动加到简介末尾 |
 | 视频号 | 16 字 | 自动填：这里限的是短标题，超长会退回 06 改，不硬截 |
-| 小红书 | 20 字 | 不做页面自动操作（风控太严），文案写进 `08-publish/work/xiaohongshu_文案.md`，素材文件夹替你打开 |
-| X | 280 字符 | 在你自己已登录的浏览器里打开发帖框，正文带好；会提醒 140 秒的视频时长上限 |
+| 小红书 | 20 字 | 准备标题、正文和标签，建议手动发布 |
+| X | 280 字符 | 在专用浏览器预填正文和视频，按账号能力预检时长 |
+| 微信公众号 | 按稿件类型 | 备好标题和正文，在专用窗口手动填写 |
 
-需要登录的平台，在专用浏览器窗口里由你自己扫码，脚本不碰密码和验证码。
+每条片预填前确认平台。专用浏览器保留登录状态，登录或验证由本人操作。
 
 ---
 
@@ -229,8 +230,9 @@ python ~/.claude/skills/studioc/engine/studioc.py doctor --only publish voicehos
 | 命令 | 做什么 |
 | :--- | :--- |
 | `new <父目录> "<题目>" [--aspect 9:16] [--duration 60] [--platforms douyin,bilibili]` | 建项目文件夹和进度页 |
-| `add <项目> <文件> --kind host\|ref\|script\|audio\|other` | 把原件收进 `00-input/`，不改原文件 |
-| `format <项目> [--aspect ...] [--duration ...] [--platforms ...]` | 改画幅、时长或发布平台 |
+| `add <项目> <文件> --kind host\|ref\|script\|audio\|other [--partial]` | 把原件收进 `00-input/`，不改原文件 |
+| `format <项目> [--full] [--aspect ...] [--duration ...] [--platforms ...]` | 改画幅、时长或发布平台，`--full` 补齐收尾步骤 |
+| `published <项目> --platforms douyin,bilibili` | 把已确认的发布结果同步到工作台 |
 | `estimate <项目>` | 按配音或稿子字数估片长 |
 | `set <项目> <模块> todo\|doing\|done\|skip\|back` | 改模块状态，刷新进度页 |
 | `check <项目> [模块 ...] [--deep]` | 检查文件格式；`--deep` 用 ffmpeg 查画幅、时长、响度和黑屏 |

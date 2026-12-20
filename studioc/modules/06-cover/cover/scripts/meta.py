@@ -24,6 +24,7 @@ PLAT_NAMES = {
     'xiaohongshu': '小红书',
     'bilibili': 'B站',
     'channels': '视频号',
+    'wechat_mp': '微信公众号',
     'x': 'X',
 }
 PLAT_ALIAS = {
@@ -32,6 +33,8 @@ PLAT_ALIAS = {
     'bili': 'bilibili',
     'wechat_channels': 'channels',
     'shipinhao': 'channels',
+    'mp': 'wechat_mp',
+    'gongzhonghao': 'wechat_mp',
     'twitter': 'x',
 }
 ASPECT_PX = {
@@ -107,7 +110,7 @@ def project_platforms(pj):
         elif isinstance(rec, dict) and isinstance(rec.get('platforms'), list) and rec['platforms']:
             raw = rec['platforms']
     if not raw:
-        return []
+        return ['douyin', 'channels', 'bilibili', 'wechat_mp', 'x'] if 'publish' in (pj.get('goal') or []) else []
     return list(dict.fromkeys(canon_plat(x) for x in raw if str(x).strip()))
 
 
@@ -334,15 +337,13 @@ def compute_aspects(proj, aspect_override=None, platforms_override=None):
         plats = list(dict.fromkeys(canon_plat(p) for p in str(platforms_override).split(',') if p.strip()))
     else:
         plats = project_platforms(pj)
-    req, opt, per_plat, notes = [], [], {}, []
-    if not plats:
-        req.append('3:4')
-        notes.append('project.json 未指定 platforms，默认按独立封面出 3:4（1080x1440）')
+    req, opt, per_plat, notes = ['9:16', '3:4', '4:3', '16:9'], [], {}, []
+    notes.append('选定一版后独立重构四个比例，上传时按实际封面位取图。')
     for p in plats:
         if p == 'douyin':
-            r = ['3:4'] if vertical else ['16:9', '3:4']
-            o = ['4:3'] if vertical else []
-            note = '竖片 3:4（必）+ 4:3（可选）' if vertical else '横片 16:9 + 3:4（双必）'
+            r, o, note = ['3:4', '4:3'], [], '竖封面 3:4 + 横封面 4:3，分别上传'
+        elif p == 'wechat_mp':
+            r, o, note = [], [], '公众号按后台所选稿件类型确认封面位'
         elif p == 'xiaohongshu':
             r, o, note = ['3:4'], [], '双列瀑布流 3:4（必）'
         elif p == 'bilibili':
@@ -535,12 +536,13 @@ def validate_meta(proj):
                         warnings.append('chosen.covers[%s] (%s) 不在 covers 列表里' % (ak, ap))
     plats, pp = _target_platforms(proj, m)
     base_title = _resolve_base_title(m)
+    base_desc = str(m.get('desc') or '')
     aspects_found, _ = detect_cover_aspects(proj, m)
     plat_stats = {}
     for p in plats:
         pinfo = pp.get(p, {})
         pt = str(pinfo.get('title') or base_title or '').strip()
-        ptags = clean_tags(pinfo.get('tags')) if pinfo.get('tags') else base_tags
+        ptags = clean_tags(pinfo.get('tags', base_tags))
         if p == 'douyin':
             plat_stats[p] = {'title_len': len(pt), 'tags': len(ptags)}
             if not pt:
@@ -568,10 +570,15 @@ def validate_meta(proj):
                 errors.append('B站标题为空')
             elif len(pt) > 80:
                 errors.append('B站标题 %d 字，超过上限 80 字' % len(pt))
+            desc = str(pinfo.get('desc', base_desc) or '').strip()
+            if not desc:
+                warnings.append('B站缺独立简介 per_platform.bilibili.desc')
+            if len(desc) > 2000:
+                errors.append('B站简介超过 2000 字')
             if len(ptags) > 10:
                 errors.append('B站标签 %d 个，超过上限 10 个' % len(ptags))
             if not zone:
-                warnings.append('B站缺固定分区 per_platform.bilibili.zone（如「知识」「科技」）')
+                warnings.append('B站缺固定分区 per_platform.bilibili.zone（按当前菜单选择，如「人工智能」）')
             if not ({'16:9', '4:3', 'landscape'} & aspects_found):
                 warnings.append('B站建议准备横版封面（16:9 或 4:3）')
         elif p == 'channels':
@@ -611,7 +618,7 @@ def _format_tags_line(tags):
     return ' '.join('#' + t for t in cleaned) if cleaned else '（无）'
 
 
-def _pick_plat_covers(plat, by_aspect, chosen, covers):
+def _pick_plat_covers(plat, by_aspect, chosen, covers, vertical=True):
     def pick(keys):
         out = []
         for k in keys:
@@ -623,13 +630,15 @@ def _pick_plat_covers(plat, by_aspect, chosen, covers):
     if plat == 'x':
         return ['不单传封面（靠成片第 0 帧）']
     if plat == 'douyin':
-        res = pick(('3:4', '9:16', 'portrait', '4:3', '16:9'))
+        res = pick(('3:4', '4:3')) or pick(('9:16', 'portrait', '16:9'))
     elif plat == 'xiaohongshu':
         res = pick(('3:4', 'portrait', '1:1', '4:3'))
     elif plat == 'bilibili':
-        res = pick(('16:9', '4:3', 'landscape'))
+        res = pick(('4:3', '16:9')) or pick(('landscape',))
     elif plat == 'channels':
-        res = pick(('3:4', '4:3', 'portrait'))
+        res = pick(('3:4',) if vertical else ('3:4', '4:3')) or pick(('portrait', '9:16'))
+    elif plat == 'wechat_mp':
+        return ['按所选稿件类型核对后台比例']
     else:
         res = []
     if not res:
@@ -673,26 +682,29 @@ def render_copy_md(proj, meta):
     elif chosen.get('cover'):
         lines.append('- **已选封面**：`%s`' % chosen['cover'])
     if covers:
-        lines.append('- 全部候选：%s' % '、'.join('`%s`' % c for c in covers))
+        variants = set((chosen.get('covers') or {}).values())
+        options = [c for c in covers if c == chosen.get('cover') or c not in variants]
+        if options:
+            lines.append('- 候选方案 ' + '、'.join('`%s`' % c for c in options))
     else:
         lines.append('- （暂无封面）')
     lines.extend(['', '## 候选标题'])
     ti = chosen.get('title') if isinstance(chosen, dict) else None
     for idx, t in enumerate(titles):
         mark = '（已选）' if (isinstance(ti, int) and not isinstance(ti, bool) and ti == idx) else ('（推荐）' if idx == 0 and ti is None else '')
-        lines.append('%d. %s%s（%d 字）' % (idx, t, mark, len(t)))
+        lines.append('%d. %s%s（%d 字）' % (idx + 1, t, mark, len(t)))
     if not titles:
         lines.append('- （暂无候选标题）')
-    lines.extend(['', '## 通用简介与标签', '', base_desc or '（无简介）', '', '一行可复制标签：', '', _format_tags_line(base_tags)])
+    vertical = _is_vertical_aspect((pj.get('format') or {}).get('aspect', '9:16'))
     if plats:
         lines.extend(['', '## 分平台可直接复制文案'])
     for p in plats:
         pname = PLAT_NAMES.get(p, p)
         pinfo = pp.get(p, {})
         pt = str(pinfo.get('title') or base_title or '').strip()
-        pdesc = str(pinfo.get('desc') or base_desc or '').strip()
-        ptags = clean_tags(pinfo.get('tags')) if pinfo.get('tags') else base_tags
-        pcovers = _pick_plat_covers(p, by_aspect, chosen, covers)
+        pdesc = str(pinfo.get('desc', base_desc) or '').strip()
+        ptags = clean_tags(pinfo.get('tags', base_tags))
+        pcovers = _pick_plat_covers(p, by_aspect, chosen, covers, vertical)
         lines.extend(['', '### %s（`%s`）' % (pname, p), '- **封面**：%s' % '；'.join(pcovers)])
         if p == 'x':
             xtext = str(pinfo.get('text') or '').strip()
@@ -720,8 +732,13 @@ def render_copy_md(proj, meta):
                 lines.append('- **分区**：%s' % (pinfo.get('zone') or '（待填 per_platform.bilibili.zone）'))
                 if pinfo.get('source'):
                     lines.append('- **转载来源**：%s' % pinfo['source'])
-        lines.append('- **简介**：%s' % (pdesc.replace('\n', '\n  ') if pdesc else '（无）'))
-        lines.append('- **标签**：' + _format_tags_line(ptags))
+        if p == 'xiaohongshu':
+            lines.append('自动上传可能触发风控，建议手动粘贴发布。')
+        if pdesc:
+            field = {'xiaohongshu': '笔记正文', 'wechat_mp': '正文'}.get(p, '简介')
+            lines.extend(['', '**%s**' % field, '', pdesc])
+        if ptags:
+            lines.extend(['', '**标签**', '', ','.join(ptags) if p == 'bilibili' else _format_tags_line(ptags)])
     credits = _load_credits(proj)
     if credits:
         lines.extend(['', '## 素材署名提醒（08 自动附至抖音/B站/视频号简介末尾；小红书/X 请手动补）'])
@@ -1018,7 +1035,7 @@ def build_parser():
     p2.add_argument('--stdin', action='store_true')
     p2.add_argument('--json', action='store_true')
     p2.set_defaults(func=cmd_init)
-    p3 = sub.add_parser('check', help='按五平台硬规则与 studioc check 06 强校验')
+    p3 = sub.add_parser('check', help='按分平台规则与 studioc check 06 强校验')
     p3.add_argument('proj')
     p3.add_argument('--json', action='store_true')
     p3.set_defaults(func=cmd_check)

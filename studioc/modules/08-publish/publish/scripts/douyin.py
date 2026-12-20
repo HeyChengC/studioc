@@ -5,6 +5,7 @@
 标签页在后台或被遮挡也能稳定填写不抢焦点。抖音改版后选择器会失效：失效的项记进待办，留给用户自己填，不硬点。
 """
 import re, time
+from urllib.parse import urlsplit
 
 HOST = 'douyin.com'
 UPLOAD = 'https://creator.douyin.com/creator-micro/content/upload'
@@ -30,7 +31,11 @@ def visible(page, *texts):
 
 
 def logged_in(page):
-    return 'creator-micro' in page.url and not visible(page, '扫码登录', '手机号登录')
+    if urlsplit(page.url).hostname != 'creator.douyin.com':
+        return False
+    if visible(page, '扫码登录', '手机号登录', '请使用微信扫描二维码'):
+        return False
+    return bool(page.locator('input.upload-btn-input, div[class^="container"] input[accept*="video"], input[placeholder*="填写作品标题"]').count()) or bool(visible(page, '作品管理', '投稿管理', '发表动态', '创作首页'))
 
 
 def blocked(page):
@@ -61,79 +66,52 @@ def goto_clean(page):
 
 
 def wait_login(page, seconds, log):
-    if logged_in(page):
-        return True
-    log('抖音还没登录：请在打开的浏览器窗口里扫码登录（最多等 %d 秒）' % seconds)
-    end = time.time() + seconds
-    while time.time() < end:
-        page.wait_for_timeout(3000)
+    end = time.monotonic() + seconds
+    prompted = False
+    while True:
+        if blocked(page):
+            return False
         if logged_in(page):
             if 'content/upload' not in page.url:
                 goto_clean(page)
                 page.wait_for_timeout(2500)
             return True
-    return False
+        needs_login = 'login' in urlsplit(page.url).path or visible(page, '扫码登录', '手机号登录', '请使用微信扫描二维码', '登录后')
+        if needs_login and not prompted:
+            log('抖音还没登录：请在打开的浏览器窗口里扫码登录（最多等 %d 秒）' % seconds)
+            prompted = True
+        if time.monotonic() >= end:
+            if not needs_login:
+                raise RuntimeError('投稿页未加载完成，暂时无法判断登录状态')
+            return False
+        page.wait_for_timeout(1500)
 
 
 def set_cover(page, portrait, landscape):
-    page.evaluate("() => document.querySelectorAll('.shepherd-element,.shepherd-modal-overlay-container').forEach(e => e.remove())")
-    area = page.locator('[class*="cover-"]').filter(has=page.locator('img')).first
-    modal = page.locator('div.dy-creator-content-modal').first
-    opened = False
-    for _ in range(4):
-        try:
-            area.evaluate("e => ['mouseenter','mouseover'].forEach(t => e.dispatchEvent(new MouseEvent(t, {bubbles: true})))")
-            page.wait_for_timeout(500)
-        except Exception:
-            pass
-        trig = None
-        for txt in ('编辑封面', '选择封面', '设置封面'):
-            t = page.get_by_text(txt, exact=True).first
-            if t.count() and t.is_visible():
-                trig = t
-                break
-        js_click(trig or area)
-        try:
-            modal.wait_for(state='visible', timeout=5000)
-            opened = True
-            break
-        except Exception:
+    """竖、横封面是两个独立入口，逐一核对弹窗再上传。"""
+    todo = []
+    for label, ratio, image in [('竖封面', '3:4', portrait), ('横封面', '4:3', landscape)]:
+        if not image:
+            todo.append('缺少%s %s，请在原页面核对' % (label, ratio))
             continue
-    if not opened:
-        return False
-    for tab, img in (('设置竖封面', portrait), ('设置横封面', landscape)):
-        if not img:
-            continue
-        try:
-            js_click(modal.get_by_text(tab, exact=True).first, timeout=3000)
-        except Exception:
-            pass
-        up = modal.locator('.semi-upload:has(.semi-upload-drag-area-main-text) input.semi-upload-hidden-input').first
-        if not up.count():
-            up = modal.locator('input.semi-upload-hidden-input').last
-        up.set_input_files(img)
-        page.wait_for_timeout(2500)
-    btn = modal.get_by_role('button', name='完成', exact=True).first
-    for _ in range(30):
-        if btn.count() and 'semi-button-disabled' not in (btn.get_attribute('class') or ''):
-            break
-        page.wait_for_timeout(500)
-    for _ in range(3):
-        try:
-            js_click(btn, timeout=5000)
-        except Exception:
-            pass
-        page.wait_for_timeout(1500)
-        for c in ('确定', '确认', '仍然完成', '继续'):
-            cb = page.locator('.semi-modal-content').get_by_role('button', name=c, exact=True).first
-            if cb.count() and cb.is_visible():
-                js_click(cb, timeout=5000)
-                page.wait_for_timeout(1200)
-                break
-        if not modal.count() or not modal.is_visible():
-            return True
-    page.keyboard.press('Escape')
-    return False
+        pattern = re.compile(label + r'\s*[（(]?\s*' + ratio)
+        area = page.locator('[class^="cover-"]').filter(has_text=pattern).filter(
+            has=page.get_by_text('编辑封面', exact=True)).last
+        if not area.count():
+            area = page.locator('[class^="cover-"]').filter(has_text=pattern).last
+        area.hover(timeout=8000)
+        page.get_by_text('编辑封面', exact=True).filter(visible=True).click(timeout=6000)
+        modal = page.locator('div.dy-creator-content-modal:visible').filter(
+            has_text=re.compile(label + r'预览\s*[（(]\s*' + ratio))
+        modal.wait_for(state='visible', timeout=8000)
+        upload = modal.locator('.semi-upload:has(.semi-upload-drag-area-main-text) input.semi-upload-hidden-input')
+        upload.set_input_files(image, timeout=10000)
+        page.wait_for_timeout(1800)
+        modal.get_by_role('button', name='完成', exact=True).click(timeout=15000)
+        modal.wait_for(state='hidden', timeout=20000)
+    if visible(page, '封面检测不通过', '封面上传失败'):
+        todo.append('抖音封面未通过检测，请在原页面复核')
+    return todo
 
 
 def declare_ai(page):
@@ -196,6 +174,8 @@ def fill(page, job, wait_seconds, log):
     goto_clean(page)
     page.wait_for_timeout(2500)
     if not wait_login(page, wait_seconds, log):
+        if blocked(page):
+            return 'need_verify', ['请在专用窗口完成平台验证，再恢复投稿']
         return 'need_login', ['在专用浏览器窗口里扫码登录抖音创作者中心，登好后重跑']
     if blocked(page):
         return 'need_verify', ['抖音要你验证身份（%s）：在窗口里自己完成，再重跑' % blocked(page)]
@@ -235,14 +215,15 @@ def fill(page, job, wait_seconds, log):
             return 'need_verify', ['抖音要你验证身份（%s）：在窗口里自己完成，再重跑' % blocked(page)]
         page.wait_for_timeout(2000)
     else:
-        todo.append('15 分钟内没传完：看一下页面上的上传进度')
+        return 'error', ['15 分钟内未确认上传完成，请在原页面检查进度']
     log('视频传完了')
     if job['cover_portrait'] or job['cover_landscape']:
         try:
-            if not set_cover(page, job['cover_portrait'], job['cover_landscape']):
-                todo.append('封面没设上：在页面上点封面，传 %s' % (job['cover_portrait'] or job['cover_landscape']))
+            todo.extend(set_cover(page, job['cover_portrait'], job['cover_landscape']))
         except Exception as e:
             todo.append('封面没设上（%s）：在页面上自己选' % str(e).splitlines()[0][:60])
+    else:
+        todo.append('缺少抖音竖封面和横封面')
     if job['ai']:
         try:
             ok = declare_ai(page)

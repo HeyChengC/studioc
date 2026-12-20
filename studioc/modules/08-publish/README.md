@@ -11,10 +11,12 @@
 | **自动署名** | 自动把 `04-assets/sources.json` 里用上的 `x_credit` 署名加到简介末尾 |
 | **登录安全** | 专用浏览器配置放在 `STUDIOC_BROWSER_DIR`，扫码和验证码都由用户在窗口里自己完成，脚本不碰密码 |
 
+在待发布页按平台复制完整定稿。用户确认发布后，执行 `python studioc/engine/studioc.py published <项目> --platforms douyin,channels,bilibili`，只列已发布的平台。
+
 ## 已接入 Skill
 
 | Skill | 角色 | 支持平台 | 入口 |
 | :--- | :---: | :--- | :--- |
-| **`publish`** | 主 | **自动填**：抖音（`douyin`）、B站（`bilibili`）、视频号（`channels`），每项填完回读核对并截图<br>**手动交接**：小红书（`xiaohongshu`，避开强风控）<br>**文字当先交接**：X（`x`，按平台算法计字、查 140s 上限，在用户自己浏览器打开发帖框） | [`publish/SKILL.md`](publish/SKILL.md) |
+| **`publish`** | 主 | 抖音、B 站、视频号和 X 预填。微信公众号手动交接，小红书仅备文案。 | [发布指南](publish/SKILL.md) |
 
 > 第三方致谢见 [`publish/NOTICE.md`](publish/NOTICE.md)。

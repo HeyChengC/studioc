@@ -4,7 +4,8 @@
 页面是 Vue 写的，没有 shadow DOM。点击都用页面里的 click()，标签页在后台、窗口被挡住也能填，不用切到前台。
 B站改版后选择器会失效：失效的项记进待办，留给用户自己填，不硬点。
 """
-import time
+import re, time
+from urllib.parse import urlsplit
 
 HOST = 'bilibili.com'
 UPLOAD = 'https://member.bilibili.com/platform/upload/video/frame'
@@ -31,7 +32,11 @@ def visible(page, *texts):
 
 
 def logged_in(page):
-    return 'member.bilibili.com' in page.url and 'passport' not in page.url
+    if urlsplit(page.url).hostname != 'member.bilibili.com':
+        return False
+    if visible(page, '扫码登录', '手机号登录', '请使用微信扫描二维码'):
+        return False
+    return bool(page.locator('.bcc-upload-wrapper input[type=file], #tag-container, .cover-editor').count()) or bool(visible(page, '作品管理', '投稿管理', '发表动态', '创作首页'))
 
 
 def blocked(page):
@@ -39,18 +44,25 @@ def blocked(page):
 
 
 def wait_login(page, seconds, log):
-    if logged_in(page):
-        return True
-    log('B站还没登录：请在专用浏览器窗口里扫码登录（最多等 %d 秒）' % seconds)
-    end = time.time() + seconds
-    while time.time() < end:
-        page.wait_for_timeout(3000)
+    end = time.monotonic() + seconds
+    prompted = False
+    while True:
+        if blocked(page):
+            return False
         if logged_in(page):
             if 'upload/video' not in page.url:
                 page.goto(UPLOAD, wait_until='domcontentloaded', timeout=90000)
                 page.wait_for_timeout(2500)
             return True
-    return False
+        needs_login = 'login' in urlsplit(page.url).path or visible(page, '扫码登录', '手机号登录', '请使用微信扫描二维码', '登录后')
+        if needs_login and not prompted:
+            log('B站还没登录：请在专用浏览器窗口里扫码登录（最多等 %d 秒）' % seconds)
+            prompted = True
+        if time.monotonic() >= end:
+            if not needs_login:
+                raise RuntimeError('投稿页未加载完成，暂时无法判断登录状态')
+            return False
+        page.wait_for_timeout(1500)
 
 
 def pick_statement(page, text):
@@ -84,33 +96,47 @@ def set_tags(page, tags):
         inp.fill(t)
         inp.press('Enter')
         page.wait_for_timeout(700)
+        added = [value.strip().casefold() for value in items.locator('.label-item-v2-content').all_inner_texts()]
+        if t.casefold() not in added:
+            inp.fill('')
+            suggestion = box.get_by_text(re.compile('^' + re.escape(t) + '$', re.I)).filter(visible=True)
+            if suggestion.count() == 1:
+                suggestion.click(timeout=3000)
+                page.wait_for_timeout(400)
     return [x.strip() for x in items.locator('.label-item-v2-content').all_inner_texts()]
 
 
-def set_cover(page, img):
-    """封面弹窗里有 4:3（首页推荐）和 16:9（个人空间）两块，同一张横图各传一次"""
-    slot = page.locator('.cover .cover-empty').first      # 点击事件挂在这一层，点外面的 cover-main 不会开弹窗
-    if not slot.count():
-        slot = page.locator('.cover .cover-main .cover-slot').first
-    js_click(slot)
-    dlg = page.locator('.cover-editor').first
+def set_cover(page, images):
+    """关闭同步，分别为首页推荐和个人空间上传独立构图。"""
+    empty = page.locator('.cover .cover-empty').first
+    if empty.is_visible():
+        js_click(empty)
+    else:
+        page.locator('.cover .cover-main').first.hover(timeout=8000)
+        page.get_by_text('封面设置', exact=True).filter(visible=True).click(timeout=8000)
+    dlg = page.locator('.cover-editor:visible').first
     dlg.wait_for(state='visible', timeout=10000)
-    up = dlg.locator('.cover-upload input[type=file]').first
-    up.set_input_files(img)
-    page.wait_for_timeout(3500)
-    p169 = dlg.locator('.cover-editor-panel-canvas > div').filter(has_text='16:9').first
-    if p169.count():
-        js_click(p169.locator('.cover-editor-panel-canvas-title .text').first)
-        page.wait_for_timeout(1200)
-        up.evaluate("e => { e.value = '' }")
-        up.set_input_files(img)
+    sync = dlg.locator('input[type=checkbox]')
+    if sync.count() > 1:
+        sync = dlg.locator('label').filter(has_text='同步').locator('input[type=checkbox]')
+    if sync.count() and sync.is_checked():
+        js_click(sync)
+        if sync.is_checked():
+            raise RuntimeError('双比例同步仍然开启')
+    for ratio, image in images.items():
+        panel = dlg.locator('.cover-editor-panel-canvas > div').filter(has_text=ratio)
+        js_click(panel.locator('.cover-editor-panel-canvas-title .text').first)
+        page.wait_for_timeout(600)
+        if 'inactive' in (panel.get_attribute('class') or '').split():
+            raise RuntimeError('没有切换到 ' + ratio)
+        upload = dlg.locator('.cover-upload input[type=file]').first
+        upload.set_input_files(image)
         page.wait_for_timeout(3500)
-    js_click(dlg.locator('.cover-editor-button .submit').filter(has_text='完成').first)
-    for _ in range(20):
-        page.wait_for_timeout(500)
-        if not dlg.is_visible():
-            break
-    return page.locator('.cover .cover-main .cover-img').count() > 0 and not dlg.is_visible()
+        if visible(dlg, '上传失败', '图片不符合'):
+            raise RuntimeError(ratio + ' 上传失败')
+    dlg.locator('.cover-editor-button .submit').filter(has_text='完成').click(timeout=15000)
+    dlg.wait_for(state='hidden', timeout=15000)
+    return page.locator('.cover .cover-main .cover-img').count() > 0
 
 
 def check_desc(job, got, head_n=40):
@@ -149,6 +175,8 @@ def fill(page, job, wait_seconds, log):
     page.goto(UPLOAD, wait_until='domcontentloaded', timeout=90000)   # 每次从空的投稿页开始
     page.wait_for_timeout(3000)
     if not wait_login(page, wait_seconds, log):
+        if blocked(page):
+            return 'need_verify', ['请在专用窗口完成平台验证，再恢复投稿']
         return 'need_login', ['在专用浏览器窗口里扫码登录 B站创作中心，登好后重跑']
     if blocked(page):
         return 'need_verify', ['B站要你验证（%s）：在窗口里自己完成，再重跑' % blocked(page)]
@@ -181,7 +209,8 @@ def fill(page, job, wait_seconds, log):
     got_tags = set_tags(page, job['tags'])
     if len(job['tags']) > TAG_MAX:
         todo.append('B站最多 %d 个标签，后面 %d 个没加' % (TAG_MAX, len(job['tags']) - TAG_MAX))
-    miss = [t for t in job['tags'][:TAG_MAX] if t not in got_tags]
+    accepted = {tag.casefold() for tag in got_tags}
+    miss = [t for t in job['tags'][:TAG_MAX] if t.casefold() not in accepted]
     if miss:
         todo.append('这些标签没加上：' + '、'.join(miss))
 
@@ -220,20 +249,22 @@ def fill(page, job, wait_seconds, log):
             return 'need_verify', ['B站要你验证（%s）：在窗口里自己完成，再重跑' % blocked(page)]
         page.wait_for_timeout(2000)
     else:
-        todo.append('15 分钟内没传完：看一下页面上的上传进度')
+        return 'error', ['15 分钟内未确认上传完成，请在原页面检查进度']
     log('视频传完了')
 
-    img = job.get('cover_landscape') or job.get('cover_portrait')
-    if img:
+    images = job.get('covers') or {}
+    if not images and (job.get('cover_landscape') or job.get('cover_portrait')):
+        images = {'4:3': job.get('cover_landscape') or job['cover_portrait']}
+        todo.append('旧稿只有单张封面，请核对首页裁切')
+    for ratio in ('4:3', '16:9'):
+        if ratio not in images:
+            todo.append('请补 B 站 ' + ratio + ' 封面')
+    if images:
         try:
-            if not set_cover(page, img):
-                todo.append('封面没设上：在页面上点封面，传 %s' % img)
-            elif not job.get('cover_landscape'):
-                todo.append('B站封面是横的，只有竖封面，传上去会被裁：看一眼封面')
+            if not set_cover(page, images):
+                todo.append('请在原页面核对两张 B 站封面')
         except Exception as e:
-            todo.append('封面没设上（%s）：在页面上自己传' % str(e).splitlines()[0][:60])
-    else:
-        todo.append('没有封面图：B站会用视频里的一帧，自己换一张')
+            todo.append('封面未确认（%s），请检查首页和个人空间' % str(e).splitlines()[0][:60])
 
     if title.input_value().strip() != job['title']:
         todo.append('标题和要填的不一样，核对一下')

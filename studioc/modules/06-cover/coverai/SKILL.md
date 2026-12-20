@@ -1,6 +1,6 @@
 ---
 name: coverai
-description: Studio C 06 AI 动作感封面主 skill（与 0 元代码抽帧版 cover 并列）。根据中文视频文案与用户上传的头像/原照（或从口播视频自动抽清晰正脸）锁定人物身份，设计人物与主道具受力交互、按主题换装定风格、少字有层级或无字封面，支持 6 种画幅独立重构。通过三层本机隔离配置的 gen_cover.py 预览确认后真调生图 API（自动原子登记 sources.json 标 generated），汉字反复错字时可无字底图交 ../cover/scripts/render.py 精确排字；拼 160px 手机缩略图联系表供挑版，并用 meta.py 完成五平台标题、视频号短标题、简介、标签与 X 正文强校验，无缝交接 07 check 和 08 publish。用户要求"AI做动作封面""换装做封面""用我头像做封面""coverai"或在 Studio C 06 选用 AI 生图封面时使用。
+description: Studio C 06 AI 动作感封面主 skill（与 0 元代码抽帧版 cover 并列）。根据中文视频文案与用户上传的头像/原照（或从口播视频自动抽清晰正脸）锁定人物身份，设计人物与主道具受力交互、按主题换装定风格、少字有层级或无字封面，支持 6 种画幅独立重构。通过三层本机隔离配置的 gen_cover.py 预览确认后真调生图 API（自动原子登记 sources.json 标 generated），汉字反复错字时可无字底图交 ../cover/scripts/render.py 精确排字；拼 160px 手机缩略图联系表供挑版，并用 meta.py 完成分平台标题、视频号短标题、简介、标签与 X 正文强校验，无缝交接 07 check 和 08 publish。用户要求"AI做动作封面""换装做封面""用我头像做封面""coverai"或在 Studio C 06 选用 AI 生图封面时使用。
 ---
 
 # AI 动作感视频封面（coverai）
@@ -87,7 +87,8 @@ python <本 skill>/scripts/meta.py aspects <项目>
 | `4:5` | `1080×1350` | 竖版信息流（X 等）。用少量上下留白把脸和动作放在画面中心。 |
 
 - 项目配置了 `platforms` 时以 `meta.py aspects` 为准（各平台安全区见 [references/platforms.md](references/platforms.md)）。
-- 独立使用未指定比例时默认做一张 `3:4`；用户指定比例时照做；只说「三个比例」时交 `9:16`、`3:4`、`4:3` 三张。
+- Studio C 视频项目先交候选方向。用户选定后锁住标题原文、主色、关键物件、动作方向、接触点和字形层级。用已选原图作参考，逐张重构 `9:16`、`3:4`、`4:3`、`16:9`。用户单独指定数量或比例时按指定范围。单独做一张封面默认 3:4。
+- 先用一句话描述能看懂的动作，例如几只手从同一侧推墙，墙体顺着受力方向倾斜、碎砖从裂缝掉落。竖版先保住大字和手的接触点，横版让动作沿长边展开，按空间重新安排标题。160px 缩略图查识别度，原尺寸查错字、手指、裁边和清晰度。四张分开交付，文件名带方案和比例，`chosen.covers` 只登记已选方案的图。
 - **每个比例独立重构并单独交图**，绝不拿单张硬裁；分别识别封面画幅、视频画幅和画面中道具本身的比例。
 
 ---
@@ -156,22 +157,23 @@ python <本 skill>/scripts/gen_cover.py sheet \
 
 ---
 
-## 6. 五平台发布标题、标签与 `meta.json` 打包交接
+## 6. 分平台发布标题、标签与 `meta.json` 打包交接
 
 ### 轻量独立模式 vs Studio C 全平台打包
 
 - **独立做封面（轻量模式）**：默认随封面附 1 个口语化发布标题（把具体变化、结果或观众最关心的问题往前放，补足封面大字没说完的信息）和 2 个可复制标签 `#标签1 #标签2`（1 枚指向具体选题，1 枚指向领域/场景/受众）。多个比例共用同一套发布文案；只改封面时沿用已确认文案，选题/结论/钩子变更时再同步调整；用户只要成图时省略发布文案，只要文案时直接交文字。
-- **Studio C 全平台打包（默认）**：按 `project.json.platforms` 产出完整 `06-cover/work/draft.json`，覆盖五平台硬规则（详见 [references/platforms.md](references/platforms.md)）：
+- **Studio C 全平台打包（默认）**：按 `project.json.platforms` 产出完整 `06-cover/work/draft.json`，覆盖分平台硬规则（详见 [references/platforms.md](references/platforms.md)）：
   - **抖音（`douyin`）**：标题 ≤ 30 字，话题 3–5 个；
-  - **小红书（`xiaohongshu`）**：标题 ≤ 20 字且与封面大字互补，话题 5–8 个（或 3–6 个精准搜索词）；
-  - **B站（`bilibili`）**：标题 ≤ 80 字，必写固定分区 `per_platform.bilibili.zone`（如 `"知识"`/`"科技"`），标签最多 10 个，转载填 `source`；
+  - **小红书（`xiaohongshu`）**。每次另备 20 字以内的标题、分段笔记正文 `desc` 和话题 `tags`。提醒自动上传可能触发风控，建议手动发布。
+  - **B站（`bilibili`）**。标题最多 80 字，独立写简介 `desc`，含署名预检 2000 字。`zone` 对照当前菜单，标签最多 10 个，转载填 `source`。
   - **微信视频号（`channels`）**：必写 `per_platform.channels.short_title`，**6–16 加权字数**（中文/全角=1，英文/数字/空格=0.5），**标点仅允许白名单 `《》“”：+？%℃` 及半角空格**（严禁逗号/感叹号/括号/顿号/破折号；可用 `meta.py sanitize-channels "<短标题>"` 校验并获取修改建议）；
-  - **X（`x`）**：文字当先，写进 `per_platform.x.text`，遮住视频独立成立、结论放第一行、禁用 Markdown 与装饰符，普通帖 `x_len ≤ 280`（长帖配 `"long": true`），AI 封面/配音在正文末尾说明。
+  - **微信公众号（`wechat_mp`）**。与视频号分开写。按选定的稿件类型和后台可用字段准备标题、正文或摘要，交给用户手动填写。
+  - **X（`x`）**。写独立正文 `per_platform.x.text`，第一行给出信息点，网址按 23 字预检，普通帖加权上限 280，长帖配 `long`。
 
 ### 校验落盘、停下挑版与无缝交接 07 / 08
 
 ```bash
-# 1. 规范化写入 06-cover/meta.json + 导出可读 06-cover/copy.md + 五平台强校验
+# 1. 规范化写入 06-cover/meta.json + 导出可读 06-cover/copy.md + 分平台强校验
 python <本 skill>/scripts/meta.py init <项目> --input <项目>/06-cover/work/draft.json
 python <本 skill>/scripts/meta.py check <项目>
 

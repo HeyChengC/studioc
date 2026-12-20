@@ -7,12 +7,14 @@
   macOS：~/Library/Application Support/studioc/browser/<账号>
   Linux：~/.local/share/studioc/browser/<账号>
 浏览器路径可以用环境变量 STUDIOC_BROWSER（兼容 STUDIO_BROWSER）指定。
-专用窗口默认不走代理（国内平台直连，走海外出口登录容易触发风控）；确实要走系统代理，设 STUDIOC_BROWSER_PROXY=system（兼容 STUDIO_BROWSER_PROXY），也可以写成代理地址（http://127.0.0.1:端口）。调试端口用 0（系统随机分配，只在本机），端口号由浏览器写进目录里的 DevToolsActivePort。
+专用窗口默认跟随系统网络。如需直连，设 STUDIOC_BROWSER_PROXY=none（兼容 STUDIO_BROWSER_PROXY），也可以写成代理地址（http://127.0.0.1:端口）。调试端口用 0（系统随机分配，只在本机），端口号由浏览器写进目录里的 DevToolsActivePort。
 """
 import os, shutil, subprocess, sys, time, urllib.request
 
 
 def profile_dir(account='default'):
+    if not account or account in ('.', '..') or any(ch in account for ch in '/\\:'):
+        raise ValueError('账号请使用独立的目录名')
     base = os.environ.get('STUDIOC_BROWSER_DIR') or os.environ.get('STUDIO_BROWSER_DIR')
     if not base:
         if os.name == 'nt':
@@ -24,7 +26,7 @@ def profile_dir(account='default'):
         else:
             old = os.path.expanduser('~/.local/share/studio/browser')
             new = os.path.expanduser('~/.local/share/studioc/browser')
-        base = old if os.path.isdir(old) and not os.path.isdir(new) else new
+        base = old if os.path.isdir(os.path.join(old, account)) and not os.path.isdir(os.path.join(new, account)) else new
     d = os.path.abspath(os.path.join(base, account))
     os.makedirs(d, exist_ok=True)
     return d
@@ -59,7 +61,7 @@ def _port(d):
 
 def ensure(account='default', url='about:blank', proxy=None):
     """返回 (调试端口, 用户目录, 是不是新开的)。专用窗口已经开着就接着用，没开就启动一个。
-    proxy：none 直连，system 走系统代理，或者代理地址；不写就读 STUDIOC_BROWSER_PROXY（兼容 STUDIO_BROWSER_PROXY），默认 none。"""
+    proxy：none 直连，system 走系统代理，或者代理地址；不写就读 STUDIOC_BROWSER_PROXY（兼容 STUDIO_BROWSER_PROXY），默认 system。"""
     d = profile_dir(account)
     port = _port(d)
     if port:
@@ -80,7 +82,7 @@ def ensure(account='default', url='about:blank', proxy=None):
     args = [find_browser(), '--user-data-dir=' + d, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
             '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
             '--disable-background-timer-throttling']     # 窗口在后面、被挡住时页面照常跑，不用切到前台
-    proxy = proxy or os.environ.get('STUDIOC_BROWSER_PROXY') or os.environ.get('STUDIO_BROWSER_PROXY') or 'none'
+    proxy = proxy or os.environ.get('STUDIOC_BROWSER_PROXY') or os.environ.get('STUDIO_BROWSER_PROXY') or 'system'
     if proxy == 'none':
         args.append('--no-proxy-server')
     elif proxy != 'system':

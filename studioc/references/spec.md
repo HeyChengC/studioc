@@ -59,9 +59,10 @@
 ```
 - `studio`：建这个项目时的 Studio C 版本。
 - `format`：`aspect` 画幅、`duration` 目标时长（秒）。时长由稿子、口播、音频决定的不写 duration，用 `studioc.py estimate` 看估算。
-- `platforms`：要发布到哪些平台（`douyin` / `xiaohongshu` / `bilibili` / `channels` / `x`），由 `studioc.py new/format --platforms` 写入，06、07、08 共用。
-- `goal`：用户这次要什么。`film` 成片、`cover` 封面标题标签、`publish` 待发布。
+- `platforms` 由 `studioc.py new/format --platforms` 写入。含发布的项目默认 `douyin,channels,bilibili,wechat_mp,x`，确认后用当次选择。小红书 `xiaohongshu` 只准备文案。
+- `goal`：完整视频默认包含以下三项。接手旧视频用 `format --full` 补齐目标并恢复被跳过的 06、07、08。`film` 成片、`cover` 封面标题标签、`publish` 待发布。
 - `input.kind`：`ref` 参考视频、`script` 稿子、`audio` 音频、`host` 真人口播、`other` 其他。
+- `input[].x_partial`：用 `add --partial` 收录的配音或真人口播片段记为 `true`，只供试听或参考。多份可拼成完整口播的文件按普通原件收录。片段的逐字稿也可在 `words.json` 标明 `x_partial: true`。
 - `recipe` 里没写的模块表示还没选；不走的模块看 `status` 是不是 skip。整段可以存成配方（`recipes/`）。
 - `live`：每个模块现在在做什么（note、progress、started、ended），由 studioc.py 维护，进度页用。
 - `status`：`todo` / `doing` / `done` / `skip` / `back`（被退回）。
@@ -179,10 +180,13 @@
   "chosen": {"cover": "06-cover/cover_1_16x9.png", "covers": {"16:9": "06-cover/cover_1_16x9.png", "9:16": "06-cover/cover_1_9x16.png"}, "title": 0},
   "per_platform": {
     "xiaohongshu": {"title": "…", "tags": ["…"]},
+    "bilibili": {"title": "…", "desc": "B 站独立简介", "tags": ["…"]},
     "x": {"text": "文字当先的帖子正文"}
   }
 }
 ```
+
+工作台按 `per_platform` 生成平台页签。06 展示标题、视频号 `short_title`、简介或正文 `desc`、X 的 `text` 等可填写字段。08 复用同一份文案，逐平台展示完整定稿和 `tags`，按需保留 B 站分区和来源、视频号标注、公众号作者和摘要。X 展示完整帖文。字段可独立复制，复制文案时排除分区、标注、校验提示。两页共用 `chosen.covers` 的比例预览，点击缩略图切换大图，下载按钮保存当前比例，切换比例独立于方案选择。明确留空用空字符串。左侧 06、08 始终可查，跳过的步骤不计入进度。
 
 ## 07-compliance/issues.json
 
@@ -220,7 +224,7 @@
   "url": null
 }
 ```
-- `status`：`filled` 发布页已填好，等用户自己点 / `ready` 材料备好了，页面由用户自己填（手动交接）/ `published` 用户点完，`url` 回填。
+- `status` 支持 `ready` 手动交接、`filled` 已预填、`published` 已发布、`need_login` 待登录、`need_verify` 待验证、`error` 未完成。`x_covers` 保存该平台采用的比例与文件路径，`x_note` 补充当前情况。
 - 常用扩展字段：`x_page`（发布页网址）、`x_todo`（要用户自己补的项）、`x_ai`（要不要勾 AI 声明）、`x_shot`（填好后的截图）、`x_handoff`（手动交接的文案文件）。
 - 07 可以在 issues.json 顶层写 `x_ai_declare`（true / false），08 直接照它勾 AI 声明。
 

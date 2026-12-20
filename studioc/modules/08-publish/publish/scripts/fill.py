@@ -2,21 +2,19 @@
 """08 待发布：把成片、封面、标题、简介、话题和 AI 声明放进各平台的发布页，停在发布前，由用户自己点发布。
 
   python fill.py <项目> [--platforms douyin,xiaohongshu] [--account default] [--ai auto|yes|no] [--wait-login 180] [--open]
-  python fill.py --login douyin [--account default] [--wait-login 300]      # 第一次用：打开专用窗口让用户扫码登录
+  python fill.py --login douyin,channels,bilibili,wechat_mp,x [--account default]
 
-- 抖音、B站、视频号：自动填（scripts/ 里有这个平台的模块才自动，没有就手动交接）。用专用浏览器窗口，用户自己扫码登录。
-- 小红书：手动交接。打开发布页，文案写进 08-publish/work/<平台>_文案.md，再打开素材所在的文件夹，由用户自己填。
-- X：用用户自己的浏览器（已经登录的那个）交接。文字当先，正文写在 06-cover/meta.json 的 per_platform.x.text；
-  打开的发帖框里已经带好正文，正文也复制到剪贴板，资源管理器里选中成片，用户拖进去、检查、自己点发帖。
-不点发布，不存草稿，不定时。遇到验证码、短信、实名验证就停，交给用户。
-不抢前台：手动交接默认只写文案，用户说现在就发，才加 --open 打开发布页和文件夹；自动填只在专用窗口里做，不把窗口切到前面。
-退出码：0 全部填好或交接好；3 要用户登录或验证；1 有错误。
+使用独立、持久的浏览器配置。已预填、已发布的平台默认跳过。
+小红书只出文案，公众号在专用窗口交接。所有预填停在提交之前。
+退出码 0 表示已填好或交接，3 表示需本人登录或验证，1 表示失败。
 """
-import argparse, datetime, importlib, json, os, re, subprocess, sys, urllib.parse, webbrowser
+import argparse, datetime, importlib, json, os, re, subprocess, sys, time
+from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+DEFAULT_PLATFORMS = ('douyin', 'channels', 'bilibili', 'wechat_mp', 'x')
 PLAT = {
     'douyin': {'name': '抖音', 'title_max': 30, 'ai': '自主声明 → 内容由AI生成', 'mod': 'douyin',
                'page': 'https://creator.douyin.com/creator-micro/content/upload'},
@@ -26,12 +24,14 @@ PLAT = {
                  'page': 'https://member.bilibili.com/platform/upload/video/frame'},
     'channels': {'name': '视频号', 'title_max': 16, 'ai': '声明 → 含AI生成内容（短标题最多 16 字）', 'mod': 'channels',
                  'page': 'https://channels.weixin.qq.com/platform/post/create'},
-    'x': {'name': 'X', 'title_max': None, 'ai': None, 'mod': None,
+    'wechat_mp': {'name': '微信公众号', 'title_max': None, 'ai': None, 'mod': None,
+                  'page': 'https://mp.weixin.qq.com/'},
+    'x': {'name': 'X', 'title_max': None, 'ai': None, 'mod': 'x_post',
           'page': 'https://x.com/compose/post'},
 }
 ALIAS = {'dy': 'douyin', 'xhs': 'xiaohongshu', 'bili': 'bilibili', 'wechat_channels': 'channels', 'shipinhao': 'channels',
-         'twitter': 'x'}
-X_MAX, X_LONG_MAX, X_VIDEO_MAX, X_URL_MAX = 280, 25000, 140, 1900
+         'twitter': 'x', 'mp': 'wechat_mp', 'gongzhonghao': 'wechat_mp'}
+X_MAX, X_LONG_MAX, X_VIDEO_MAX = 280, 25000, 140
 CHANNELS_SYM = set('《》“”：+？%℃ ')
 CHANNELS_MIN, CHANNELS_MAX = 6, 16
 
@@ -46,14 +46,6 @@ def x_len(s):
     """X 的计数：网址算 23；常用拉丁字母和标点算 1，中日韩文字和表情算 2（twitter-text 第 3 版的规则）"""
     s = re.sub(r'https?://\S+', 'x' * 23, s)
     return sum(1 if (c <= 4351 or 8192 <= c <= 8205 or 8208 <= c <= 8223 or 8242 <= c <= 8247) else 2 for c in map(ord, s))
-
-
-def x_open_url(job):
-    """返回 (打开的 URL, 是否回退到 compose/post)。长帖或编码后 URL 超 1900 字符时回退靠剪贴板粘贴"""
-    intent = 'https://x.com/intent/post?text=' + urllib.parse.quote(job.get('desc') or '')
-    if job.get('long') or len(intent) > X_URL_MAX:
-        return PLAT['x']['page'], True
-    return intent, False
 
 
 def _is_channels_char(c):
@@ -137,13 +129,38 @@ def _cover_stem(c):
     return re.sub(r'[_-](9x16|3x4|16x9|4x3|vertical|portrait|landscape|horiz)$', '', base, flags=re.I)
 
 
-def pick_covers(proj, meta, vertical):
-    ab = lambda c: os.path.normpath(os.path.join(proj, c)) if isinstance(c, str) and c and os.path.exists(os.path.join(proj, c)) else None
+def chosen_covers(proj, meta):
     chosen = meta.get('chosen') if isinstance(meta.get('chosen'), dict) else {}
     cmap = chosen.get('covers') if isinstance(chosen.get('covers'), dict) else {}
+    result = {ratio: os.path.normpath(os.path.join(proj, path)) for ratio, path in cmap.items()
+              if isinstance(path, str) and path and os.path.isfile(os.path.join(proj, path))}
+    main = chosen.get('cover')
+    if not result and isinstance(main, str) and main:
+        # 老项目只保存主图时，只匹配同一方案的其他尺寸。
+        for path in [main, *(meta.get('covers') or [])]:
+            if not isinstance(path, str) or _cover_stem(path) != _cover_stem(main):
+                continue
+            match = re.search(r'[_-](9x16|3x4|4x3|16x9)\.', path.lower())
+            if match and os.path.isfile(os.path.join(proj, path)):
+                result.setdefault(match[1].replace('x', ':'), os.path.normpath(os.path.join(proj, path)))
+    return result
+
+
+def pick_covers(proj, meta, vertical, plat=None):
+    if plat in ('x', 'wechat_mp'):
+        return None, None
+    def ab(path):
+        if path and os.path.isfile(os.path.join(proj, path)):
+            return os.path.normpath(os.path.join(proj, path))
+    chosen = meta.get('chosen') if isinstance(meta.get('chosen'), dict) else {}
+    cmap = chosen_covers(proj, meta)
     if cmap:
-        port = ab(cmap.get('9:16') or cmap.get('3:4') or cmap.get('portrait'))
-        land = ab(cmap.get('16:9') or cmap.get('4:3') or cmap.get('landscape'))
+        port = cmap.get('3:4') or cmap.get('portrait') or cmap.get('9:16')
+        land = cmap.get('4:3') or cmap.get('landscape') or cmap.get('16:9')
+        if plat == 'bilibili' and land:
+            return None, land
+        if plat == 'xiaohongshu' or (plat == 'channels' and vertical):
+            return port, None
         return port, land
     all_covers = [c for c in (meta.get('covers') or []) if isinstance(c, str) and c]
     cc = chosen.get('cover') if isinstance(chosen.get('cover'), str) else None
@@ -169,7 +186,7 @@ def pick_covers(proj, meta, vertical):
 
 def job_for(proj, plat, pj):
     meta = rj(os.path.join(proj, '06-cover', 'meta.json')) or {}
-    vertical = (pj.get('format') or {}).get('aspect') == '9:16'
+    vertical = (pj.get('format') or {}).get('aspect', '9:16') in ('9:16', '3:4', '4:5', 'portrait')
     video = next((os.path.join(proj, '05-edit', f) for f in (['film_9x16.mp4'] if vertical else []) + ['film.mp4']
                   if os.path.exists(os.path.join(proj, '05-edit', f))), None)
     if not video:
@@ -185,8 +202,10 @@ def job_for(proj, plat, pj):
     else:
         title = titles[0] if titles else ''
     pp = (meta.get('per_platform') or {}).get(plat) or {}
-    title, desc, tags = pp.get('title') or title, pp.get('desc') or meta.get('desc') or '', pp.get('tags') or meta.get('tags') or []
-    if plat == 'channels' and not title and pp.get('short_title'):
+    title = pp.get('title') or title
+    desc = pp.get('desc', meta.get('desc')) or ''
+    tags = pp.get('tags', meta.get('tags')) or []
+    if plat == 'channels' and pp.get('short_title'):
         title = pp['short_title']
     all_credits = [c.strip() for c in dict.fromkeys(
         x.get('x_credit') for x in (rj(os.path.join(proj, '04-assets', 'sources.json')) or {}).get('items', [])
@@ -208,94 +227,41 @@ def job_for(proj, plat, pj):
         desc_credits = list(all_credits)
     if not title:
         sys.exit('06-cover/meta.json 里没有标题')
-    port, land = pick_covers(proj, meta, vertical)
+    port, land = pick_covers(proj, meta, vertical, plat)
+    slots = {'douyin': ('3:4', '4:3'), 'bilibili': ('4:3', '16:9'), 'xiaohongshu': ('3:4',),
+             'channels': ('3:4',) if vertical else ('3:4', '4:3')}
+    cmap = chosen_covers(proj, meta)
+    selected = {k: cmap[k] for k in slots.get(plat, ()) if k in cmap}
     job = {'video': os.path.normpath(video), 'title': title.strip(), 'desc': desc.strip(), 'tags': [str(t).lstrip('#') for t in tags],
-           'cover_portrait': port, 'cover_landscape': land, 'credits': credits, 'desc_credits': desc_credits}
+           'covers': selected, 'cover_portrait': port, 'cover_landscape': land, 'credits': credits, 'desc_credits': desc_credits}
     for k, v in pp.items():               # per_platform 里的其他键（B站的分区、视频号 short_title、X 的 long 等）原样交给平台模块
         job.setdefault(k, v)
     return job
 
 
-def open_path(p):
-    if os.name == 'nt':
-        os.startfile(p)
-    elif sys.platform == 'darwin':
-        subprocess.Popen(['open', p])
-    else:
-        subprocess.Popen(['xdg-open', p])
-
-
-def reveal(f):
-    """在文件管理器里选中这个文件，方便拖进发布页"""
-    try:
-        if os.name == 'nt':
-            subprocess.Popen(['explorer', '/select,' + os.path.normpath(f)])
-        elif sys.platform == 'darwin':
-            subprocess.Popen(['open', '-R', f])
-        else:
-            open_path(os.path.dirname(f))
-    except OSError:
-        open_path(os.path.dirname(f))
-
-
-def copy_text(path):
-    """把文本文件的内容放进剪贴板；做不到就算了，文件还在"""
-    try:
-        if os.name == 'nt':
-            subprocess.run(['powershell', '-NoProfile', '-Command',
-                            'Set-Clipboard -Value ([IO.File]::ReadAllText($env:STUDIOC_CLIP, [Text.Encoding]::UTF8))'],
-                           env=dict(os.environ, STUDIOC_CLIP=path), timeout=20, check=True, capture_output=True)
-        elif sys.platform == 'darwin':
-            subprocess.run(['pbcopy'], input=open(path, 'rb').read(), timeout=20, check=True)
-        else:
-            subprocess.run(['xclip', '-selection', 'clipboard'], input=open(path, 'rb').read(), timeout=20, check=True)
-        return True
-    except (OSError, subprocess.SubprocessError):
-        return False
-
-
-def handoff(proj, plat, job, ai, why, open_):
-    info, work = PLAT[plat], os.path.join(proj, '08-publish', 'work')
+def handoff(proj, plat, job, ai, why, open_=False, account='default'):
+    info = PLAT[plat]
+    work = os.path.join(proj, '08-publish', 'work')
     os.makedirs(work, exist_ok=True)
     md = os.path.join(work, '%s_文案.md' % plat)
-    body = (['## 正文（文字当先，视频附在帖子里）', job['desc']] if plat == 'x' else
-            ['## 标题', job['title'], '', '## 简介', job['desc'] or '（无）', '', '## 话题', ' '.join('#' + t for t in job['tags']) or '（无）'])
-    files = ['- 视频：%s' % job['video']]
-    if plat != 'x':                       # X 的视频不能自己选封面
-        files += ['- 竖封面：%s' % job['cover_portrait']] * bool(job['cover_portrait']) + ['- 横封面：%s' % job['cover_landscape']] * bool(job['cover_landscape'])
-    if info['ai'] is None:
-        decl = '%s 的发布页没有 AI 声明选项。用了 AI 配音或 AI 画面、想说明的，写进正文。' % info['name']
-    else:
-        decl = ('要勾：%s（%s）' % (info['ai'], why)) if ai else '不用勾 AI 声明（%s）' % why
-    credit = ['', '## 署名（正文放不下，发出后在帖子下面回复一条）'] + job['credits'] if job.get('credits') else []
-    lines = ['# %s 发布：自己填，填完自己点发布' % info['name'], '', '发布页：%s' % info['page'], ''] + body + \
-            ['', '## 文件'] + files + ['', '## 声明', decl] + credit
+    body = ['# ' + info['name'], '']
+    if plat != 'x':
+        body += [job.get('short_title') or job['title'], '']
+    if job['desc']:
+        body += [job['desc'], '']
+    if job['tags']:
+        body += [' '.join('#' + t for t in job['tags']), '']
     with open(md, 'w', encoding='utf-8') as fh:
-        fh.write('\n'.join(lines) + '\n')
-    todo = ['打开发布页自己填，文案在 %s' % rel(proj, md)]
-    if plat == 'x':
-        txt = os.path.join(work, 'x_正文.txt')
-        with open(txt, 'w', encoding='utf-8') as fh:
-            fh.write(job['desc'])
-        _, fallback = x_open_url(job)
-        todo = [('在你自己的浏览器里检查发帖框里的正文（%s 里也有一份）' if open_ else
-                 ('正文在 %s。要发的时候加 --open，会打开发帖框并把完整正文复制到剪贴板（直接粘贴即可）' if fallback else
-                  '正文在 %s。要发的时候加 --open，会在你自己的浏览器里打开带好正文的发帖框')) % rel(proj, txt),
-                '把成片拖进发帖框，等视频处理完']
+        fh.write('\n'.join(body))
+    if plat == 'xiaohongshu':
+        return 'ready', ['自动上传可能触发风控，建议手动复制笔记发布'], md
+    todo = ['在专用窗口核对稿件类型并手动填写，文案在 ' + rel(proj, md)]
     if open_:
-        page = info['page']
-        if plat == 'x':                   # X 的发帖链接能直接带上正文；长帖或编码后超 1900 字符则回退 compose/post + 剪贴板粘贴
-            page, fallback = x_open_url(job)
-            copied = copy_text(txt)
-            if fallback:
-                todo[0] = (('长帖正文已复制到剪贴板，请在已打开的 X 发帖框里直接粘贴（%s 里也有完整正文）' if copied else
-                            '正文过长未通过链接带入，请从 %s 复制完整正文粘贴进 X 发帖框') % rel(proj, txt))
-            elif copied:
-                todo[0] += '，正文也复制到了剪贴板'
-        webbrowser.open(page)
-        reveal(job['video'])
-    todo += (['勾上 AI 声明：%s' % info['ai']] if ai and info['ai'] else []) + \
-            ['发出后在帖子下面回复署名（文案里有）'] * bool(job.get('credits'))
+        status = login([plat], account, 0)
+        if status:
+            return 'need_login' if status == 3 else 'error', ['请检查专用窗口中的' + info['name'] + '页面'], md
+    if ai and info['ai']:
+        todo.append(info['ai'])
     return 'ready', todo, md
 
 
@@ -304,10 +270,25 @@ def write(proj, plat, job, status, todo, ai, why, page=None, shot=None, md=None,
            'cover': rel(proj, job['cover_portrait'] or job['cover_landscape']), 'title': job['title'], 'desc': job['desc'],
            'tags': job['tags'], 'status': status, 'url': None, 'x_page': page, 'x_todo': todo, 'x_ai': ai, 'x_ai_why': why,
            'x_shot': rel(proj, shot), 'x_handoff': rel(proj, md), 'x_at': datetime.datetime.now().isoformat(timespec='seconds')}
+    for key in ('short_title', 'zone', 'source', 'mark', 'author', 'summary'):
+        if job.get(key):
+            out[key] = job[key]
+    out['x_covers'] = {k: rel(proj, path) for k, path in job.get('covers', {}).items()}
     if error:
         out['x_error'] = error
-    with open(os.path.join(proj, '08-publish', '%s.json' % plat), 'w', encoding='utf-8') as fh:
+    engine_dir = os.path.abspath(os.path.join(HERE, '..', '..', '..', '..', 'engine'))
+    if os.path.isfile(os.path.join(engine_dir, 'studioc.py')):
+        if engine_dir not in sys.path:
+            sys.path.insert(0, engine_dir)
+        import studioc
+        studioc.record_publish(proj, out)
+        return
+    # 独立安装发布模块时仍可写入单个平台文件。
+    path = os.path.join(proj, '08-publish', '%s.json' % plat)
+    temp = path + '.%d.tmp' % os.getpid()
+    with open(temp, 'w', encoding='utf-8') as fh:
         json.dump(out, fh, ensure_ascii=False, indent=1)
+    os.replace(temp, path)
 
 
 def connect(pw, account, plat=None):
@@ -318,27 +299,94 @@ def connect(pw, account, plat=None):
         b = pw.chromium.connect_over_cdp(url, is_local=True)   # 浏览器在本机：传视频直接给文件路径，不经内存转一遍
     except TypeError:
         b = pw.chromium.connect_over_cdp(url)                  # Playwright 1.58 以前没有 is_local
-    ctx = b.contexts[0] if b.contexts else b.new_context()
+    if not b.contexts:
+        raise RuntimeError('专用浏览器配置没有加载，请检查窗口状态')
+    ctx = b.contexts[0]
     return ctx, d
 
 
-def login(plat, account, seconds):
-    if plat not in PLAT:
-        sys.exit('不认识的平台：%s（可用：%s）' % (plat, '、'.join(PLAT)))
-    if not auto(plat):
-        sys.exit('%s 用手动交接，不用在专用窗口登录' % PLAT[plat]['name'])
+def platform_ids(names):
+    keys = [str(name).strip().lower() for name in names if str(name).strip()]
+    ids = list(dict.fromkeys(ALIAS.get(key, key) for key in keys))
+    unknown = [key for key in ids if key not in PLAT]
+    if unknown or not ids:
+        sys.exit('请指定平台，可用 ' + '、'.join(PLAT))
+    return ids
+
+
+def login_page(ctx, plat):
+    target = urlsplit(PLAT[plat]['page'])
+    for page in ctx.pages:
+        url = urlsplit(page.url)
+        if plat == 'bilibili' and url.hostname == 'passport.bilibili.com' and 'login' in url.path:
+            return page
+        if url.hostname != target.hostname:
+            continue
+        if (url.path == target.path or 'login' in url.path or plat == 'wechat_mp'
+                or (plat == 'x' and url.path in ('/', '/home'))
+                or (plat == 'douyin' and '/content/publish' in url.path)):
+            return page
+    page = ctx.new_page()
+    page.goto(PLAT[plat]['page'], wait_until='domcontentloaded', timeout=60000)
+    return page
+
+
+def login_state(plat, page):
+    if plat == 'wechat_mp':
+        if page.get_by_text(re.compile('^(内容管理|退出登录|发表记录|草稿箱)$')).first.is_visible():
+            return 'ok'
+    else:
+        mod = importlib.import_module(PLAT[plat]['mod'])
+        if mod.blocked(page):
+            return 'verify'
+        if mod.logged_in(page):
+            return 'ok'
+    if ('login' in urlsplit(page.url).path or
+            page.get_by_text(re.compile('扫码登录|扫描二维码|手机登录|登录公众号|登录后|使用手机继续|电子邮箱或用户名|Sign in|Log in')).first.is_visible()):
+        return 'login'
+    return 'unknown'
+
+
+def login(platforms, account, seconds):
     from playwright.sync_api import sync_playwright
-    mod = importlib.import_module(PLAT[plat]['mod'])
+    code = 0
     with sync_playwright() as pw:
-        ctx, d = connect(pw, account, plat)
-        page = next((p for p in ctx.pages if mod.HOST in p.url), None)   # 已经开着的就接着用，不换新二维码
-        if page is None:
-            page = ctx.new_page()
-            page.goto(mod.UPLOAD, wait_until='domcontentloaded', timeout=90000)
-            page.wait_for_timeout(2500)
-        ok = mod.wait_login(page, seconds, print)
-    print('%s已登录（登录状态在 %s）' % (PLAT[plat]['name'], d) if ok else '还没登录：在窗口里登录，登好了再跑一次')
-    return 0 if ok else 3
+        pages = {}
+        for plat in platforms:
+            if plat == 'xiaohongshu':
+                print('小红书仅准备文案，自动上传可能触发风控，建议手动发布')
+                continue
+            try:
+                if not pages:
+                    ctx, _ = connect(pw, account)
+                pages[plat] = login_page(ctx, plat)
+            except Exception as exc:
+                print('%s 页面打开失败（%s）' % (PLAT[plat]['name'], type(exc).__name__))
+                code = 1
+        # 所有平台同时打开，共享一次等待时间。未加载完成的页面不报成登录失效。
+        start = time.monotonic()
+        shown = {}
+        while pages:
+            elapsed = time.monotonic() - start
+            for plat, page in list(pages.items()):
+                try:
+                    state = login_state(plat, page) if not page.is_closed() else 'closed'
+                except Exception:
+                    state = 'unknown'
+                if state == 'unknown' and elapsed < 8:
+                    continue
+                if state != shown.get(plat):
+                    message = {'ok': '已登录', 'verify': '请在专用窗口完成验证', 'login': '请在专用窗口登录',
+                               'unknown': '暂时无法确认，请检查页面加载情况', 'closed': '页面已关闭'}
+                    print(PLAT[plat]['name'] + ' ' + message[state], flush=True)
+                    shown[plat] = state
+                if state == 'ok' or state in ('closed', 'unknown') or elapsed >= seconds:
+                    if state != 'ok':
+                        code = max(code, 3 if state in ('login', 'verify') else 1)
+                    del pages[plat]
+            if pages:
+                time.sleep(1)
+    return code
 
 
 def main():
@@ -347,11 +395,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('proj', nargs='?'); ap.add_argument('--platforms'); ap.add_argument('--account', default='default')
     ap.add_argument('--ai', choices=['auto', 'yes', 'no'], default='auto'); ap.add_argument('--wait-login', type=int, default=180)
-    ap.add_argument('--open', action='store_true', help='手动交接时打开发布页和文件夹（会弹到前台）')
-    ap.add_argument('--no-open', action='store_true', help='旧参数，现在默认就不打开'); ap.add_argument('--login')
+    ap.add_argument('--refill', action='store_true', help='明确指定平台并重新预填已填稿件')
+    ap.add_argument('--open', action='store_true', help='在专用窗口打开手动交接页')
+    ap.add_argument('--no-open', action='store_true', help='手动交接只写文案'); ap.add_argument('--login')
     a = ap.parse_args()
     if a.login:
-        return login(ALIAS.get(a.login, a.login), a.account, a.wait_login)
+        return login(platform_ids(a.login.split(',')), a.account, a.wait_login)
     if not a.proj:
         ap.error('要写项目文件夹')
     proj = os.path.abspath(a.proj)
@@ -366,16 +415,26 @@ def main():
     elif isinstance(rec, dict) and isinstance(rec.get('platforms'), list) and rec['platforms']:
         want = rec['platforms']
     else:
-        sys.exit('没指定要发哪些平台：请加 --platforms douyin,bilibili，或先用 studioc.py format <项目> --platforms … 写进 project.json')
-    plats = [ALIAS.get(p.strip(), p.strip()) for p in want]
-    bad = [p for p in plats if p not in PLAT]
-    if bad:
-        sys.exit('不认识的平台：%s（可用：%s）' % ('、'.join(bad), '、'.join(PLAT)))
+        want = DEFAULT_PLATFORMS
+    if a.refill and not a.platforms:
+        ap.error('--refill 需指定 --platforms')
+    plats = []
+    for p in platform_ids(want):
+        previous = rj(os.path.join(proj, '08-publish', p + '.json')) or {}
+        status = previous.get('status')
+        if status == 'published' or (status == 'filled' and not a.refill):
+            print(PLAT[p]['name'] + (' 已发布，跳过' if status == 'published' else ' 已预填，跳过'))
+        else:
+            plats.append(p)
+    if not plats:
+        return 0
     iss = gate(proj)
     ai, why = ai_needed(proj, iss, a.ai)
     jobs = {p: job_for(proj, p, pj) for p in plats}
     long_ = []
     for p, j in jobs.items():
+        if p == 'bilibili' and (len(j['desc']) > 2000 or len(j['tags']) > 10):
+            long_.append('B站简介限 2000 字，标签最多 10 个')
         if p == 'channels':
             st_val = (j.get('short_title') or j['title'] or '').strip()
             long_.extend(check_channels_short_title(st_val))
@@ -397,20 +456,22 @@ def main():
     for p in plats:
         job, info = dict(jobs[p], ai=ai), PLAT[p]
         if not auto(p):
-            st, todo, md = handoff(proj, p, job, ai, why, a.open and not a.no_open)
+            st, todo, md = handoff(proj, p, job, ai, why, not a.no_open and (a.open or p == 'wechat_mp'), a.account)
             write(proj, p, job, st, todo, ai, why, page=info['page'], md=md)
-            print('%s：手动交接，文案在 08-publish/work/%s_文案.md。%s' % (info['name'], p, '；'.join(todo[1:]) if p == 'x' else ''))
+            print('%s %s' % (info['name'], '；'.join(todo)))
+            if st != 'ready':
+                code = max(code, 3 if st == 'need_login' else 1)
             continue
         from playwright.sync_api import sync_playwright
         mod = importlib.import_module(info['mod'])
         err_msg = None
         with sync_playwright() as pw:
             ctx, _ = connect(pw, a.account, p)
-            page = next((pg for pg in ctx.pages if mod.HOST in pg.url), None) or ctx.new_page()   # 接着用开着的标签页
+            page = ctx.new_page()  # 独立标签，避免覆盖别的未提交稿件
             try:
                 st, todo = mod.fill(page, job, a.wait_login, lambda m: print('%s：%s' % (info['name'], m)))
             except Exception as e:
-                err_msg = str(e).splitlines()[0][:200] or type(e).__name__
+                err_msg = re.sub(r'https?://\S+', '[页面]', str(e).splitlines()[0][:200]) if str(e) else type(e).__name__
                 st, todo = 'error', ['自动填到一半出错（%s）：页面留着，剩下的自己填' % err_msg[:80]]
             todo += ['素材要署名，正文里放不下：发出后在帖子下面回复一条：%s' % c.replace('\n', ' ') for c in job.get('credits') or []]
             shot = os.path.join(proj, '08-publish', 'work', '%s.png' % p) if st in ('filled', 'error') else None
@@ -419,11 +480,9 @@ def main():
                     page.screenshot(path=shot, full_page=True, timeout=15000)   # 标签页在后台时可能截不了，截不了就算了
             except Exception:
                 shot = None
-            try:
-                url = page.url
-            except Exception:
-                url = info['page']
+            url = info['page']
         if st in ('need_login', 'need_verify'):
+            write(proj, p, job, st, todo, ai, why, page=url)
             print('%s：%s' % (info['name'], todo[0]))
             code = max(code, 3)
             continue
@@ -437,9 +496,9 @@ def main():
         print('%s：填好了，停在发布前，没点发布。%s' % (info['name'], '还要你补：' + '；'.join(todo) if todo else '每项都核对过'))
     print('AI 声明：%s（%s）' % ('要勾' if ai else '不用勾', why))
     if code == 0:
-        print('发完告诉 Studio C，把 08-publish/<平台>.json 改成 published、填上链接。专用浏览器窗口用完可以关掉。')
+        print('发完告诉 Studio C，把 08-publish/<平台>.json 改成 published、填上链接。提交前请保留投稿页。')
     else:
-        print('有平台未完成，按上面提示处理后重跑。专用浏览器窗口用完可以关掉。')
+        print('有平台未完成，按上面提示处理后重跑。提交前请保留投稿页。')
     return code
 
 

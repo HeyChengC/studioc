@@ -6,6 +6,7 @@
 视频号改版后选择器会失效：失效的项记进待办，留给用户自己填，不硬点。
 """
 import time
+from urllib.parse import urlsplit
 
 HOST = 'channels.weixin.qq.com'
 UPLOAD = 'https://channels.weixin.qq.com/platform/post/create'
@@ -30,8 +31,11 @@ def visible(page, *texts):
 
 
 def logged_in(page):
-    return (HOST in page.url and 'login' not in page.url
-            and not visible(page, '微信扫码登录', '扫码登录', '请使用微信扫描二维码'))
+    if urlsplit(page.url).hostname != 'channels.weixin.qq.com':
+        return False
+    if visible(page, '扫码登录', '手机号登录', '请使用微信扫描二维码'):
+        return False
+    return bool(page.locator('input[type=file][accept*="video"], div.input-editor[contenteditable]').count()) or bool(visible(page, '作品管理', '投稿管理', '发表动态', '创作首页'))
 
 
 def blocked(page):
@@ -56,18 +60,25 @@ def goto_clean(page):
 
 
 def wait_login(page, seconds, log):
-    if logged_in(page):
-        return True
-    log('视频号还没登录：请在专用浏览器窗口里用微信扫码登录（最多等 %d 秒）' % seconds)
-    end = time.time() + seconds
-    while time.time() < end:
-        page.wait_for_timeout(3000)
+    end = time.monotonic() + seconds
+    prompted = False
+    while True:
+        if blocked(page):
+            return False
         if logged_in(page):
             if 'post/create' not in page.url:
                 goto_clean(page)
                 page.wait_for_timeout(3000)
             return True
-    return False
+        needs_login = 'login' in urlsplit(page.url).path or visible(page, '扫码登录', '手机号登录', '请使用微信扫描二维码', '登录后')
+        if needs_login and not prompted:
+            log('视频号还没登录：请在专用浏览器窗口里用微信扫码登录（最多等 %d 秒）' % seconds)
+            prompted = True
+        if time.monotonic() >= end:
+            if not needs_login:
+                raise RuntimeError('投稿页未加载完成，暂时无法判断登录状态')
+            return False
+        page.wait_for_timeout(1500)
 
 
 def pick_mark(page, text):
@@ -200,6 +211,8 @@ def fill(page, job, wait_seconds, log):
     goto_clean(page)
     page.wait_for_timeout(3000)
     if not wait_login(page, wait_seconds, log):
+        if blocked(page):
+            return 'need_verify', ['请在专用窗口完成平台验证，再恢复投稿']
         return 'need_login', ['在专用浏览器窗口里用微信扫码登录视频号助手，登好后重跑']
     if blocked(page):
         return 'need_verify', ['视频号要你验证（%s）：在窗口里自己完成，再重跑' % blocked(page)]
@@ -260,7 +273,7 @@ def fill(page, job, wait_seconds, log):
             return 'need_verify', ['视频号要你验证（%s）：在窗口里自己完成，再重跑' % blocked(page)]
         page.wait_for_timeout(2000)
     else:
-        todo.append('15 分钟内没传完：看一下页面上的上传进度')
+        return 'error', ['15 分钟内未确认上传完成，请在原页面检查进度']
     log('视频传完了')
 
     if job['cover_portrait'] or job['cover_landscape']:
